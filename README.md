@@ -14,11 +14,12 @@ Students will work in **groups of 4**. Each group selects **one topic** and comp
 
 ## Student Group Information
 
-**Group members (add your names here):**
+**Group members:**
 
-| Student 1 | Student 2 | Student 3 | Student 4 |
-|-----------|-----------|-----------|-----------|
-|           |           |           |           |
+Student 1: Bogdan Gorelov
+Student 2: Hacene Ourlis
+Student 3: Mohand Zeggane
+Student 4: Raouf Medjadj
 
 ---
 
