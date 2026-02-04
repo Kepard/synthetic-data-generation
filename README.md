@@ -16,10 +16,11 @@ Students will work in **groups of 4**. Each group selects **one topic** and comp
 
 **Group members:**
 
-Student 1: Bogdan Gorelov
-Student 2: Hacene Ourlis
-Student 3: Mohand Zeggane
-Student 4: Raouf Medjadj
+- Student 1: Bogdan Gorelov
+- Student 2: Hacene Ourlis
+- Student 3: Mohand Zeggane
+- Student 4: Raouf Medjadj
+- Chosen topic: LLM-Based Synthetic Data for Pattern Mining
 
 ---
 
