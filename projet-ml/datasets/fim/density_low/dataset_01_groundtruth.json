@@ -1,0 +1,51 @@
+{
+  "_comment": "Ground truth with measured support",
+  "n_transactions": 200,
+  "patterns": [
+    {
+      "itemset": [
+        1,
+        6
+      ],
+      "target_support": 0.32,
+      "measured_support": 0.32,
+      "count": 64
+    },
+    {
+      "itemset": [
+        4,
+        5
+      ],
+      "target_support": 0.28,
+      "measured_support": 0.285,
+      "count": 57
+    },
+    {
+      "itemset": [
+        8,
+        9
+      ],
+      "target_support": 0.15,
+      "measured_support": 0.14,
+      "count": 28
+    },
+    {
+      "itemset": [
+        2,
+        10
+      ],
+      "target_support": 0.41,
+      "measured_support": 0.37,
+      "count": 74
+    },
+    {
+      "itemset": [
+        17,
+        19
+      ],
+      "target_support": 0.18,
+      "measured_support": 0.155,
+      "count": 31
+    }
+  ]
+}

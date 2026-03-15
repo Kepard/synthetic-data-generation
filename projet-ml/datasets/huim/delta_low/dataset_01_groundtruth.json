@@ -1,0 +1,66 @@
+{
+  "_comment": "Ground truth with measured support",
+  "n_transactions": 200,
+  "patterns": [
+    {
+      "itemset": [
+        12
+      ],
+      "target_support": 0.05,
+      "measured_support": 0.08,
+      "count": 16,
+      "is_frequent": false,
+      "target_utility": 13500
+    },
+    {
+      "itemset": [
+        2
+      ],
+      "target_support": 0.65,
+      "measured_support": 0.695,
+      "count": 139,
+      "is_frequent": true,
+      "target_utility": 120
+    },
+    {
+      "itemset": [
+        16
+      ],
+      "target_support": 0.08,
+      "measured_support": 0.075,
+      "count": 15,
+      "is_frequent": false,
+      "target_utility": 4500
+    },
+    {
+      "itemset": [
+        19
+      ],
+      "target_support": 0.35,
+      "measured_support": 0.305,
+      "count": 61,
+      "is_frequent": true,
+      "target_utility": 84
+    },
+    {
+      "itemset": [
+        13
+      ],
+      "target_support": 0.06,
+      "measured_support": 0.055,
+      "count": 11,
+      "is_frequent": false,
+      "target_utility": 5400
+    },
+    {
+      "itemset": [
+        18
+      ],
+      "target_support": 0.3,
+      "measured_support": 0.26,
+      "count": 52,
+      "is_frequent": true,
+      "target_utility": 18
+    }
+  ]
+}
