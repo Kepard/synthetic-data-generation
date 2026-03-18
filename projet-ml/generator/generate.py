@@ -6,6 +6,7 @@
 import json
 import os
 import argparse
+import struct
 import numpy as np
 
 
@@ -89,24 +90,20 @@ def generate_transaction(item_weights, cooc_map, len_n, len_p, n_items):
 
         # Boost co-occurring items so they are more likely next
         for cooc_idx in cooc_map.get(chosen_idx, []):
-            weights[cooc_idx] *= 1.3  # gentle boost to avoid cascade
+            weights[cooc_idx] *= 1.3
 
     return sorted([idx + 1 for idx in selected])
 
 
 # ── 4. PLANT GROUND TRUTH PATTERNS ────────────────────────
 
-def plant_patterns(transactions, patterns, n_transactions):
+def plant_patterns(transactions, patterns, n_transactions, max_length=10):
     """
     Plant patterns at exactly their target support.
 
-    FIX from v1: before planting, we count how many transactions
-    already contain the pattern naturally (from Zipf + co-occurrence).
-    We only plant into additional transactions to reach the target,
-    instead of planting blindly on top of what already exists.
-
-    This prevents the overshoot bug where popular item pairs ended up
-    at 0.46 support when the target was 0.32.
+    - Counts natural co-occurrences before planting to avoid overshoot.
+    - Respects max_length cap to prevent transaction length inflation.
+      Items are only added if the transaction has not yet reached max_length.
     """
 
     for pattern in patterns:
@@ -123,8 +120,6 @@ def plant_patterns(transactions, patterns, n_transactions):
         n_still_needed = n_target - n_already
 
         if n_still_needed <= 0:
-            # Pattern already appears at or above target naturally
-            # No planting needed — we do not remove occurrences
             print(f"[generate]   pattern {pattern['itemset']}: "
                   f"already at {n_already}/{n_transactions} "
                   f"(target={n_target}) — no planting needed")
@@ -134,13 +129,13 @@ def plant_patterns(transactions, patterns, n_transactions):
         candidates = [i for i in range(n_transactions)
                       if i not in set(already_contain)]
 
-        # If not enough candidates, plant in as many as possible
         n_plant = min(n_still_needed, len(candidates))
+        chosen  = np.random.choice(candidates, size=n_plant, replace=False)
 
-        chosen = np.random.choice(candidates, size=n_plant, replace=False)
         for idx in chosen:
             for item in pattern["itemset"]:
-                if item not in transactions[idx]:
+                # Only add if not already present AND length cap not reached
+                if item not in transactions[idx] and len(transactions[idx]) < max_length:
                     transactions[idx].append(item)
             transactions[idx].sort()
 
@@ -156,7 +151,7 @@ def generate_utilities(transactions, profit_table, quantity_range):
     q(i,t) = number of videos of category i watched in session t
              sampled uniformly from quantity_range
     p(i)   = profit (average watch time) from profit table
-    u(t)   = sum of q(i,t) × p(i) for all i in transaction
+    u(t)   = sum of q(i,t) x p(i) for all i in transaction
     """
 
     q_min, q_max = quantity_range
@@ -235,7 +230,7 @@ def write_groundtruth(transactions, patterns, measured_counts, output_path, is_h
 
     with open(output_path, "w") as f:
         json.dump({
-            "_comment":      "Ground truth with measured support",
+            "_comment":       "Ground truth with measured support",
             "n_transactions": n,
             "patterns":       gt_entries
         }, f, indent=2)
@@ -265,13 +260,19 @@ def generate(config_path):
     dist     = config["distribution_parameters"]
     n_tx     = struct["num_transactions"]
     n_items  = struct["num_items"]
+    avg_len  = struct["avg_length"]
     noise    = struct["noise_ratio"]
     zipf_exp = dist["zipf_exponent"]
     len_n    = dist["length_n"]
     len_p    = dist["length_p"]
 
+    # Max transaction length: 1.5x the target average gives headroom
+    # without allowing runaway inflation from co-occurrence cascades
+    max_length = struct["max_length"]
+
     print(f"[generate] Config: {n_tx} transactions, {n_items} items, "
-          f"noise={noise}, zipf={zipf_exp}, len_n={len_n}, len_p={len_p}")
+      f"noise={noise}, zipf={zipf_exp}, len_n={len_n}, len_p={len_p}, "
+      f"max_length={max_length}")
 
     # Set random seed for reproducibility
     seed = config.get("random_seed", 42)
@@ -290,15 +291,16 @@ def generate(config_path):
     ]
 
     # Mark noise transactions — these will not receive planted patterns
-    n_noise     = round(noise * n_tx)
-    noise_idxs  = set(np.random.choice(n_tx, size=n_noise, replace=False))
-    non_noise   = [i for i in range(n_tx) if i not in noise_idxs]
+    n_noise    = round(noise * n_tx)
+    noise_idxs = set(np.random.choice(n_tx, size=n_noise, replace=False))
+    non_noise  = [i for i in range(n_tx) if i not in noise_idxs]
     print(f"[generate] {n_noise} noise transactions, {len(non_noise)} pattern transactions.")
 
     # Plant patterns into non-noise transactions only
     patterns      = ground_truth["patterns"]
     non_noise_txs = [transactions[i] for i in non_noise]
-    non_noise_txs = plant_patterns(non_noise_txs, patterns, len(non_noise))
+    non_noise_txs = plant_patterns(non_noise_txs, patterns, len(non_noise),
+                                   max_length=max_length)
     for i, idx in enumerate(non_noise):
         transactions[idx] = non_noise_txs[i]
 
@@ -315,15 +317,15 @@ def generate(config_path):
               f"error={error:.3f} {status}")
 
     # Write outputs
-    out_file = config.get("output_file",      "../datasets/fim/density_low/dataset_01.dat")
+    out_file = config.get("output_file",       "../datasets/fim/density_low/dataset_01.dat")
     gt_file  = config.get("groundtruth_output","../datasets/fim/density_low/dataset_01_groundtruth.json")
 
     if is_huim:
-        raw  = catalog["profit_table_spmf"].split()
-        ptable = {raw[j]: int(raw[j+1]) for j in range(0, len(raw), 2)}
-        q_range      = config["huim_parameters"]["quantity_range"]
+        raw      = catalog["profit_table_spmf"].split()
+        ptable   = {raw[j]: int(raw[j+1]) for j in range(0, len(raw), 2)}
+        q_range  = config["huim_parameters"]["quantity_range"]
         profits_file = config.get("profits_output",
-                                  "datasets/huim/delta_low/dataset_01_profits.txt")
+                                  "../datasets/huim/delta_low/dataset_01_profits.txt")
         enriched = generate_utilities(transactions, ptable, q_range)
         write_huim_output(enriched, ptable, out_file, profits_file)
         write_groundtruth(transactions, patterns, measured_counts, gt_file, is_huim=True)

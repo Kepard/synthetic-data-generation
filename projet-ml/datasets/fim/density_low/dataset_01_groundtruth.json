@@ -4,48 +4,48 @@
   "patterns": [
     {
       "itemset": [
-        1,
-        6
-      ],
-      "target_support": 0.32,
-      "measured_support": 0.32,
-      "count": 64
-    },
-    {
-      "itemset": [
         4,
-        5
+        16
       ],
-      "target_support": 0.28,
-      "measured_support": 0.285,
-      "count": 57
+      "target_support": 0.11,
+      "measured_support": 0.095,
+      "count": 19
     },
     {
       "itemset": [
-        8,
-        9
+        7,
+        20
       ],
-      "target_support": 0.15,
-      "measured_support": 0.14,
-      "count": 28
+      "target_support": 0.1,
+      "measured_support": 0.075,
+      "count": 15
     },
     {
       "itemset": [
-        2,
-        10
+        11,
+        27
       ],
-      "target_support": 0.41,
-      "measured_support": 0.37,
-      "count": 74
+      "target_support": 0.1,
+      "measured_support": 0.045,
+      "count": 9
     },
     {
       "itemset": [
-        17,
-        19
+        14,
+        21
       ],
-      "target_support": 0.18,
-      "measured_support": 0.155,
-      "count": 31
+      "target_support": 0.1,
+      "measured_support": 0.065,
+      "count": 13
+    },
+    {
+      "itemset": [
+        9,
+        18
+      ],
+      "target_support": 0.1,
+      "measured_support": 0.06,
+      "count": 12
     }
   ]
 }

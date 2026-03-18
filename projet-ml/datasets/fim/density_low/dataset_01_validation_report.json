@@ -1,0 +1,30 @@
+{
+  "passed": false,
+  "failures": {
+    "avg_length": {
+      "measured": 5.59,
+      "required": "within 10% of 5",
+      "problem": "transaction lengths too long \u2014 co-occurrence cascade or max_length too high"
+    },
+    "density": {
+      "measured": 0.186,
+      "required": "within 15% of 0.1",
+      "problem": "density out of range"
+    },
+    "power_law_alpha": {
+      "measured": 1.137,
+      "required": "between 1.5 and 3.0",
+      "problem": "item support distribution not steep enough \u2014 try increasing zipf_exponent"
+    },
+    "length_skewness": {
+      "measured": 0.617,
+      "required": "greater than 1.0",
+      "problem": "transaction lengths not right-skewed enough \u2014 try decreasing length_p"
+    },
+    "ground_truth_recall": {
+      "measured": "< 0.80",
+      "required": "recall >= 0.80",
+      "problem": "planted patterns not recoverable \u2014 targets may be below natural support floor"
+    }
+  }
+}

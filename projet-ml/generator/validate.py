@@ -7,8 +7,8 @@
 # Step 3 — Ground truth: recall >= 0.80, support error < 0.05
 # Step 4 — (HUIM) Decoupling: cells B and C both non-zero
 #
-# Run: python validate.py --dataset ../datasets/fim/density_low/dataset_01.dat
-#      python validate.py --dataset ../datasets/huim/delta_low/dataset_01.dat --huim
+# Run: python validate.py --dataset datasets/fim/density_low/dataset_01.dat
+#      python validate.py --dataset datasets/huim/delta_low/dataset_01.dat --huim
 # ----------------------------------------------------------
 
 import json
@@ -318,15 +318,53 @@ def validate(dataset_path, config_path, gt_path, is_huim=False, profits_path=Non
     print(f"{'='*55}\n")
 
     # Write a machine-readable report for llm_correct.py
+    # Include actual measured values so llm_correct.py can build
+    # a useful correction prompt with specific numbers.
     report = {
         "passed":   all_ok,
         "failures": {}
     }
-    if not all_ok:
-        # llm_correct.py reads this to build its correction prompt
-        report["failures"]["validation_summary"] = {
-            "structural": s1, "statistical": s2,
-            "ground_truth": s3
+    if not s1:
+        report["failures"]["avg_length"] = {
+            "measured": round(float(np.mean([len(tx) for tx in transactions])), 2),
+            "required": f"within 10% of {config['structural_parameters']['avg_length']}",
+            "problem":  "transaction lengths too long — co-occurrence cascade or max_length too high"
+        }
+        report["failures"]["density"] = {
+            "measured": round(sum(len(tx) for tx in transactions) /
+                             (len(transactions) * config["structural_parameters"]["num_items"]), 3),
+            "required": f"within 15% of {config['structural_parameters']['density']}",
+            "problem":  "density out of range"
+        }
+    if not s2:
+        item_counts = {}
+        for tx in transactions:
+            for item in tx:
+                item_counts[item] = item_counts.get(item, 0) + 1
+        from scipy import stats as _stats
+        counts = list(item_counts.values())
+        ranks  = list(range(1, len(counts) + 1))
+        slope, *_ = _stats.linregress(
+            [__import__("math").log(r) for r in ranks],
+            [__import__("math").log(c) for c in sorted(counts, reverse=True)]
+        )
+        lengths  = [len(tx) for tx in transactions]
+        skewness = float(_stats.skew(lengths))
+        report["failures"]["power_law_alpha"] = {
+            "measured": round(-slope, 3),
+            "required": "between 1.5 and 3.0",
+            "problem":  "item support distribution not steep enough — try increasing zipf_exponent"
+        }
+        report["failures"]["length_skewness"] = {
+            "measured": round(skewness, 3),
+            "required": "greater than 1.0",
+            "problem":  "transaction lengths not right-skewed enough — try decreasing length_p"
+        }
+    if not s3:
+        report["failures"]["ground_truth_recall"] = {
+            "measured": "< 0.80",
+            "required": "recall >= 0.80",
+            "problem":  "planted patterns not recoverable — targets may be below natural support floor"
         }
 
     report_path = dataset_path.replace(".dat", "_validation_report.json")
@@ -341,7 +379,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Dataset validator")
     parser.add_argument("--dataset", type=str,
                         default="../datasets/fim/density_low/dataset_01.dat")
-    parser.add_argument("--config",  type=str, default="../datasets/fim/density_low/config_fim.json")
+    parser.add_argument("--config",  type=str, default="config_fim.json")
     parser.add_argument("--gt",      type=str,
                         default="../datasets/fim/density_low/dataset_01_groundtruth.json")
     parser.add_argument("--huim",    action="store_true",

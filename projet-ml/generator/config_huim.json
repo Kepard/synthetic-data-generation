@@ -8,10 +8,11 @@
   },
   "structural_parameters": {
     "num_transactions": 200,
-    "num_items": 20,
+    "num_items": 30,
     "avg_length": 5,
     "density": 0.1,
-    "noise_ratio": 0.15
+    "noise_ratio": 0.15,
+    "max_length": 8
   },
   "item_catalog": {
     "source": "llm_generated",
