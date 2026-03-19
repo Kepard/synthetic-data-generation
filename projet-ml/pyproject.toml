@@ -1,12 +1,15 @@
 [project]
 name = "projet-ml"
 version = "0.1.0"
-description = "Add your description here"
+description = "Pattern Mining Dataset Generator"
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
     "argparse>=1.4.0",
+    "google-genai>=1.68.0",
+    "matplotlib>=3.10.8",
     "numpy>=2.4.3",
-    "openai>=2.28.0",
+    "pandas>=3.0.1",
     "scipy>=1.17.1",
+    "seaborn>=0.13.2",
 ]

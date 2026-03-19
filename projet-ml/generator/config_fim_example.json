@@ -1,0 +1,41 @@
+{
+  "_comment": "FIM dataset configuration. Keys starting with _ are ignored. See README.md for full parameter docs.",
+
+  "_section_context": "─── LLM Semantic Framing ─────────────────────────────────────────",
+  "context": "Simulate customer purchases in a large French supermarket chain. Customers include families buying weekly groceries, students buying convenience food, and professionals buying lunch items. Group purchases create strong item co-occurrences (e.g. pasta + tomato sauce, beer + chips).",
+  "gemini_model": "gemini-3-flash-preview",
+
+  "_section_structural": "─── Structural Parameters ────────────────────────────────────────",
+  "num_transactions": 1000,
+  "num_items": 100,
+
+  "_note_density": "density takes precedence over avg_length if both are given. density = total_items / (n * m).",
+  "avg_length": 8,
+  "density": 0.08,
+
+  "_section_distribution": "─── Distribution Parameters ──────────────────────────────────────",
+  "_note_alpha": "power_law_alpha controls item popularity skew. Typical range: [1.5, 3.0]. Higher = more skewed.",
+  "power_law_alpha": 2.0,
+  "_note_sigma": "length_sigma controls right-skew of transaction lengths. 0.6 gives skewness ≈ 2 (realistic).",
+  "length_sigma": 0.6,
+
+  "_section_patterns": "─── Ground-Truth Patterns ────────────────────────────────────────",
+  "_note_patterns": "itemset uses 1-based item IDs. target_support is a fraction of num_transactions.",
+  "ground_truth": [
+    {"itemset": [3, 17, 42],  "target_support": 0.25},
+    {"itemset": [5, 99],       "target_support": 0.10},
+    {"itemset": [1, 2, 7],    "target_support": 0.30}
+  ],
+
+  "_section_noise": "─── Noise ────────────────────────────────────────────────────────",
+  "_note_noise": "Fraction of transactions that contain no planted pattern (pure background noise).",
+  "noise_ratio": 0.15,
+
+  "_section_output": "─── Output ───────────────────────────────────────────────────────",
+  "output_format": "spmf",
+  "output_dir": "../datasets/fim/supermarket_1k",
+
+  "_section_reproducibility": "─── Reproducibility ──────────────────────────────────────────",
+  "_note_seed": "Set to null for non-deterministic generation. Integer for fully reproducible output.",
+  "seed": 42
+}
