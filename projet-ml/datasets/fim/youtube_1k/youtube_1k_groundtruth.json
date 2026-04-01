@@ -47,106 +47,236 @@
     }
   },
   "catalog": {
-    "1": "Tech Product Reviews",
-    "2": "Smartphone Unboxing",
-    "3": "Let's Play Gaming",
-    "4": "Stand-up Comedy Highlights",
-    "5": "Quick Recipes",
-    "6": "DIY Home Decor",
-    "7": "Software Tutorials",
-    "8": "Yoga for Beginners",
-    "9": "Daily Lifestyle Vlogs",
-    "10": "Movie Trailers",
-    "11": "ASMR for Sleep",
-    "12": "Cryptocurrency News",
-    "13": "Stock Market Analysis",
-    "14": "Makeup Tutorials",
-    "15": "Skincare Routine Guides",
-    "16": "International Travel Vlogs",
-    "17": "Gaming Speedruns",
-    "18": "Luxury Car Reviews",
-    "19": "True Crime Stories",
-    "20": "Horror Narratives",
-    "21": "Parenting Advice",
-    "22": "Baby Food Prep",
-    "23": "Historical Documentaries",
-    "24": "Space Exploration News",
-    "25": "Theoretical Physics Explained",
-    "26": "Nature Photography Tips",
-    "27": "Urban Gardening Basics",
-    "28": "Puppy Training Tips",
-    "29": "Funny Cat Compilations",
-    "30": "Dog Health Guides",
-    "31": "HIIT Home Workouts",
-    "32": "Bodybuilding Competitions",
-    "33": "Vegan Cooking",
-    "34": "Keto Diet Tips",
-    "35": "Weight Loss Transformations",
-    "36": "Minimalism Lifestyle",
-    "37": "Interior Design Trends",
-    "38": "Modern Architecture Tours",
-    "39": "Woodworking Projects",
-    "40": "Custom PC Building",
-    "41": "Python Coding Challenges",
-    "42": "Gaming Strategy Guides",
-    "43": "Esports Tournament Highlights",
-    "44": "Mobile Game Reviews",
-    "45": "Minecraft Survival Mode",
-    "46": "Roblox World Building",
-    "47": "Grandmaster Chess Analysis",
-    "48": "Professional Poker Hands",
-    "49": "Football Match Highlights",
-    "50": "Basketball Trade Rumors",
-    "51": "Tennis Serving Tips",
-    "52": "Golf Swing Analysis",
-    "53": "Deep Sea Fishing",
-    "54": "Ultralight Camping Gear",
-    "55": "Mountain Hiking Trails",
-    "56": "Mirrorless Camera Reviews",
-    "57": "Video Editing Tutorials",
-    "58": "Graphic Design Basics",
-    "59": "3D Blender Animation",
-    "60": "AI Research News",
-    "61": "Guided Zen Meditation",
-    "62": "Mental Health Awareness",
-    "63": "Motivational Speeches",
-    "64": "Personal Finance Management",
-    "65": "Real Estate Investing",
-    "66": "Passive Income Ideas",
-    "67": "Freelance Career Tips",
-    "68": "Job Interview Prep",
-    "69": "Non-Fiction Book Summaries",
-    "70": "Creative Writing Exercises",
-    "71": "Classical Poetry Readings",
-    "72": "Stoicism Philosophy",
-    "73": "Cognitive Psychology Facts",
-    "74": "Linguistic Evolution",
-    "75": "Polyglot Language Tips",
-    "76": "Spanish Grammar Lessons",
-    "77": "Japanese Cultural History",
-    "78": "Korean Street Food",
-    "79": "Seasonal Anime Reviews",
-    "80": "Manga Collection Tours",
-    "81": "K-Pop Choreography",
-    "82": "Lo-Fi Beats",
-    "83": "Acoustic Guitar Lessons",
-    "84": "Piano Cover Songs",
-    "85": "Music Production Walkthroughs",
-    "86": "Trap Beatmaking",
-    "87": "Underground DJ Sets",
-    "88": "Live Concert Vlogs",
-    "89": "Street Style Interviews",
-    "90": "Psychological Social Experiments",
-    "91": "Hidden Camera Pranks",
-    "92": "Thrift Store Hauls",
-    "93": "Vintage Fashion Styling",
-    "94": "Sustainable Living Tips",
-    "95": "Zero Waste Lifestyle",
-    "96": "Luxury Watch Collecting",
-    "97": "Sneaker Resale Market",
-    "98": "Artisan Bread Baking",
-    "99": "Kitchen Gadget Testing",
-    "100": "DIY Chemistry Experiments"
+    "1": "Gaming News",
+    "2": "PC Hardware",
+    "3": "Recipe Tutorials",
+    "4": "Daily Workouts",
+    "5": "True Crime Documentaries",
+    "6": "Yoga Practice",
+    "7": "Gameplay Walkthroughs",
+    "8": "Product Reviews",
+    "9": "Makeup Tutorials",
+    "10": "Daily Vlogs",
+    "11": "Meditation Music",
+    "12": "Stand-up Comedy",
+    "13": "Movie Trailers",
+    "14": "Travel Guides",
+    "15": "DIY Crafts",
+    "16": "Financial Advice",
+    "17": "Food Vlogs",
+    "18": "Physics Lessons",
+    "19": "Street Photography",
+    "20": "Smartphone Unboxing",
+    "21": "Coding Tutorials",
+    "22": "ASMR Whispering",
+    "23": "Car Maintenance",
+    "24": "Home Organization",
+    "25": "Guitar Lessons",
+    "26": "Space Exploration",
+    "27": "Pet Care",
+    "28": "Soccer Highlights",
+    "29": "Anime Reactions",
+    "30": "History Documentaries",
+    "31": "Gardening Tips",
+    "32": "Life Hacks",
+    "33": "Skin Care",
+    "34": "Interior Design",
+    "35": "Urban Exploration",
+    "36": "Magic Tricks",
+    "37": "Book Reviews",
+    "38": "Drawing Tutorials",
+    "39": "Motivational Speeches",
+    "40": "News Commentary",
+    "41": "Camping Gear",
+    "42": "Baking Science",
+    "43": "Woodworking",
+    "44": "Mental Health",
+    "45": "Fashion Trends",
+    "46": "Tech News",
+    "47": "Piano Covers",
+    "48": "3D Printing",
+    "49": "Horror Stories",
+    "50": "Philosophy Deep-dives",
+    "51": "Biology Basics",
+    "52": "Extreme Sports",
+    "53": "Tiny Homes",
+    "54": "Language Learning",
+    "55": "Investing 101",
+    "56": "Crochet Projects",
+    "57": "Hip Hop Music",
+    "58": "Chess Strategy",
+    "59": "Movie Analysis",
+    "60": "Van Life",
+    "61": "Minimalism",
+    "62": "Watercolor Painting",
+    "63": "Sculpting",
+    "64": "Wildlife Photography",
+    "65": "Paleo Diet",
+    "66": "Cybersecurity",
+    "67": "Mechanical Keyboards",
+    "68": "Drone Cinematography",
+    "69": "Survival Skills",
+    "70": "Organic Farming",
+    "71": "Sustainable Living",
+    "72": "Luxury Fashion",
+    "73": "Street Food",
+    "74": "Backpacking Tips",
+    "75": "Vintage Restoration",
+    "76": "Board Games",
+    "77": "Digital Art",
+    "78": "K-Pop Dance",
+    "79": "Tabletop RPGs",
+    "80": "Classical Music",
+    "81": "Astronomy News",
+    "82": "Psychology Facts",
+    "83": "Personal Finance",
+    "84": "Podcast Clips",
+    "85": "Paranormal Investigation",
+    "86": "Origami",
+    "87": "Calligraphy",
+    "88": "Smart Home Tech",
+    "89": "Electric Vehicles",
+    "90": "Mixed Martial Arts",
+    "91": "National Parks",
+    "92": "Documentary Trailers",
+    "93": "Sleep Sounds",
+    "94": "Morning Routines",
+    "95": "Productivity Tools",
+    "96": "Data Science",
+    "97": "Mobile Gaming",
+    "98": "Standup Clips",
+    "99": "Cold Case Analysis",
+    "100": "Math Riddles"
+  },
+  "affinity": {
+    "1": {
+      "2": 0.85,
+      "7": 0.9
+    },
+    "2": {
+      "1": 0.85,
+      "7": 0.82,
+      "67": 0.41,
+      "48": 0.35
+    },
+    "7": {
+      "1": 0.9,
+      "2": 0.82
+    },
+    "3": {
+      "17": 0.78,
+      "42": 0.84
+    },
+    "17": {
+      "3": 0.78,
+      "42": 0.71
+    },
+    "42": {
+      "3": 0.84,
+      "17": 0.71
+    },
+    "5": {
+      "99": 0.92
+    },
+    "99": {
+      "5": 0.92
+    },
+    "4": {
+      "6": 0.65
+    },
+    "6": {
+      "4": 0.65
+    },
+    "8": {
+      "20": 0.75,
+      "46": 0.58
+    },
+    "20": {
+      "8": 0.75,
+      "46": 0.62
+    },
+    "46": {
+      "8": 0.58,
+      "20": 0.62
+    },
+    "14": {
+      "74": 0.7
+    },
+    "74": {
+      "14": 0.7
+    },
+    "11": {
+      "93": 0.55
+    },
+    "93": {
+      "11": 0.55
+    },
+    "21": {
+      "96": 0.48
+    },
+    "96": {
+      "21": 0.48
+    },
+    "55": {
+      "83": 0.77
+    },
+    "83": {
+      "55": 0.77
+    },
+    "10": {
+      "94": 0.45
+    },
+    "94": {
+      "10": 0.45
+    },
+    "31": {
+      "70": 0.52
+    },
+    "70": {
+      "31": 0.52
+    },
+    "60": {
+      "53": 0.68
+    },
+    "53": {
+      "60": 0.68
+    },
+    "67": {
+      "2": 0.41
+    },
+    "48": {
+      "2": 0.35
+    },
+    "45": {
+      "72": 0.59
+    },
+    "72": {
+      "45": 0.59
+    },
+    "13": {
+      "59": 0.44
+    },
+    "59": {
+      "13": 0.44
+    },
+    "28": {
+      "90": 0.38
+    },
+    "90": {
+      "28": 0.38
+    },
+    "71": {
+      "61": 0.51
+    },
+    "61": {
+      "71": 0.51
+    },
+    "38": {
+      "77": 0.64
+    },
+    "77": {
+      "38": 0.64
+    }
   },
   "config_snapshot": {
     "context": "Simulate YouTube user watch sessions where each transaction represents the set of video categories watched in one sitting. Items are video categories, not individual videos. Co-occurrence patterns reflect real recommendation algorithm behavior.",

@@ -355,13 +355,14 @@ class FIMGenerator:
         logger.info("SPMF dataset saved → %s  (%d transactions)", path, len(transactions))
 
     def save_ground_truth(self, ground_truth: Dict, path: Path) -> None:
-        """
-        Serialize ground-truth data, catalog, and config snapshot to JSON.
-        """
         path.parent.mkdir(parents=True, exist_ok=True)
         payload = {
             "ground_truth": ground_truth,
             "catalog": {str(k): v for k, v in sorted(self.catalog.items())},
+            "affinity": {                                          # ← add this
+                str(k): {str(kk): vv for kk, vv in v.items()}
+                for k, v in self.affinity.items()
+            },
             "config_snapshot": self.config,
         }
         with open(path, "w") as f:
