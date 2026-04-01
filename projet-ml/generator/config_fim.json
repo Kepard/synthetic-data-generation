@@ -21,11 +21,14 @@
 
   "_section_patterns": "─── Ground-Truth Patterns ────────────────────────────────────────",
   "_note_patterns": "itemset uses 1-based item IDs. target_support is a fraction of num_transactions.",
-  "ground_truth": [],
-
+  "ground_truth": [
+      {"itemset": [3, 17, 42],  "target_support": 0.25},
+      {"itemset": [5, 99],       "target_support": 0.10},
+      {"itemset": [1, 2, 7],    "target_support": 0.30}
+    ],
   "_section_noise": "─── Noise ────────────────────────────────────────────────────────",
   "_note_noise": "Fraction of transactions that contain no planted pattern (pure background noise).",
-  "noise_ratio": 0.15,
+  "noise_ratio": 0.3,
 
   "_section_output": "─── Output ───────────────────────────────────────────────────────",
   "output_format": "spmf",

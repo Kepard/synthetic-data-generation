@@ -13,7 +13,7 @@ Hybrid generator for **Frequent Itemset Mining (FIM)** datasets, implementing th
 ### 1. Install dependencies
 
 ```bash
-pip install -r requirements.txt
+uv sync
 ```
 
 ### 2. Set your Gemini API key
@@ -38,9 +38,6 @@ cd generator
 
 # Full run (LLM catalog + statistical generation)
 python generate.py --config config_fim_example.json
-
-# No LLM (generic item names — fast, no API key needed)
-python generate.py --config config_fim_example.json --no-llm
 
 # Override output directory
 python generate.py --config config_fim_example.json --output-dir datasets/fim/my_experiment

@@ -229,7 +229,7 @@ def generate_catalog(
     context: str,
     num_items: int,
     ground_truth_patterns: List[Dict],
-    model_name: str = "gemini-2.5-flash-preview-04-17",
+    model_name: str = "gemini-3-flash-preview",
 ) -> Tuple[Catalog, AffinityMatrix]:
     """
     Generate a named item catalog and co-occurrence affinity matrix via Gemini.
