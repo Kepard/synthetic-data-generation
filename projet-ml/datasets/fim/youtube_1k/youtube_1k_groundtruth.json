@@ -4,278 +4,502 @@
       {
         "itemset": [
           3,
-          17,
-          42
+          25,
+          26
         ],
-        "target_support": 0.25,
-        "measured_support": 0.25,
-        "transaction_count": 250,
+        "target_support": 0.14,
+        "measured_support": 0.14,
+        "transaction_count": 140,
+        "support_error": 0.0,
+        "within_tolerance": true
+      },
+      {
+        "itemset": [
+          53,
+          82,
+          100
+        ],
+        "target_support": 0.18,
+        "measured_support": 0.18,
+        "transaction_count": 180,
         "support_error": 0.0,
         "within_tolerance": true
       },
       {
         "itemset": [
           5,
-          99
+          52,
+          62,
+          98
         ],
-        "target_support": 0.1,
-        "measured_support": 0.101,
-        "transaction_count": 101,
-        "support_error": 0.001,
-        "within_tolerance": true
-      },
-      {
-        "itemset": [
-          1,
-          2,
-          7
-        ],
-        "target_support": 0.3,
-        "measured_support": 0.301,
-        "transaction_count": 301,
-        "support_error": 0.001,
+        "target_support": 0.15,
+        "measured_support": 0.15,
+        "transaction_count": 150,
+        "support_error": 0.0,
         "within_tolerance": true
       }
     ],
     "dataset_stats": {
       "num_transactions": 1000,
       "num_items": 100,
-      "avg_transaction_length": 7.973,
-      "density": 0.07973,
+      "avg_transaction_length": 7.904,
+      "density": 0.07904,
       "power_law_alpha": 2.0,
       "noise_ratio": 0.3
     }
   },
   "catalog": {
-    "1": "Gaming News",
-    "2": "PC Hardware",
-    "3": "Recipe Tutorials",
-    "4": "Daily Workouts",
-    "5": "True Crime Documentaries",
-    "6": "Yoga Practice",
-    "7": "Gameplay Walkthroughs",
-    "8": "Product Reviews",
-    "9": "Makeup Tutorials",
-    "10": "Daily Vlogs",
-    "11": "Meditation Music",
-    "12": "Stand-up Comedy",
-    "13": "Movie Trailers",
-    "14": "Travel Guides",
-    "15": "DIY Crafts",
-    "16": "Financial Advice",
-    "17": "Food Vlogs",
-    "18": "Physics Lessons",
-    "19": "Street Photography",
-    "20": "Smartphone Unboxing",
-    "21": "Coding Tutorials",
-    "22": "ASMR Whispering",
-    "23": "Car Maintenance",
-    "24": "Home Organization",
-    "25": "Guitar Lessons",
-    "26": "Space Exploration",
-    "27": "Pet Care",
-    "28": "Soccer Highlights",
-    "29": "Anime Reactions",
-    "30": "History Documentaries",
-    "31": "Gardening Tips",
-    "32": "Life Hacks",
-    "33": "Skin Care",
-    "34": "Interior Design",
-    "35": "Urban Exploration",
-    "36": "Magic Tricks",
-    "37": "Book Reviews",
-    "38": "Drawing Tutorials",
-    "39": "Motivational Speeches",
-    "40": "News Commentary",
-    "41": "Camping Gear",
-    "42": "Baking Science",
-    "43": "Woodworking",
-    "44": "Mental Health",
-    "45": "Fashion Trends",
-    "46": "Tech News",
-    "47": "Piano Covers",
-    "48": "3D Printing",
-    "49": "Horror Stories",
-    "50": "Philosophy Deep-dives",
-    "51": "Biology Basics",
-    "52": "Extreme Sports",
-    "53": "Tiny Homes",
-    "54": "Language Learning",
-    "55": "Investing 101",
-    "56": "Crochet Projects",
-    "57": "Hip Hop Music",
-    "58": "Chess Strategy",
-    "59": "Movie Analysis",
-    "60": "Van Life",
-    "61": "Minimalism",
-    "62": "Watercolor Painting",
-    "63": "Sculpting",
-    "64": "Wildlife Photography",
-    "65": "Paleo Diet",
-    "66": "Cybersecurity",
-    "67": "Mechanical Keyboards",
-    "68": "Drone Cinematography",
-    "69": "Survival Skills",
-    "70": "Organic Farming",
-    "71": "Sustainable Living",
-    "72": "Luxury Fashion",
-    "73": "Street Food",
-    "74": "Backpacking Tips",
-    "75": "Vintage Restoration",
-    "76": "Board Games",
-    "77": "Digital Art",
-    "78": "K-Pop Dance",
-    "79": "Tabletop RPGs",
-    "80": "Classical Music",
-    "81": "Astronomy News",
-    "82": "Psychology Facts",
-    "83": "Personal Finance",
-    "84": "Podcast Clips",
-    "85": "Paranormal Investigation",
-    "86": "Origami",
-    "87": "Calligraphy",
-    "88": "Smart Home Tech",
-    "89": "Electric Vehicles",
-    "90": "Mixed Martial Arts",
-    "91": "National Parks",
-    "92": "Documentary Trailers",
-    "93": "Sleep Sounds",
-    "94": "Morning Routines",
-    "95": "Productivity Tools",
-    "96": "Data Science",
-    "97": "Mobile Gaming",
-    "98": "Standup Clips",
-    "99": "Cold Case Analysis",
-    "100": "Math Riddles"
+    "1": "Gaming Walkthroughs",
+    "2": "Esports Highlights",
+    "3": "Pop Music Videos",
+    "4": "Lo-fi Study Beats",
+    "5": "Rock Classic Anthems",
+    "6": "Smartphone Reviews",
+    "7": "Software Tutorials",
+    "8": "Home Cooking Recipes",
+    "9": "Street Food Tours",
+    "10": "Daily Lifestyle Vlogs",
+    "11": "World News Daily",
+    "12": "Local News Updates",
+    "13": "Football Match Highlights",
+    "14": "Basketball Game Analysis",
+    "15": "Mathematics Education",
+    "16": "Science General Education",
+    "17": "Professional Makeup Tips",
+    "18": "Daily Skincare Routine",
+    "19": "ASMR Soft Whispering",
+    "20": "Viral Comedy Sketches",
+    "21": "Professional Standup Comedy",
+    "22": "Home Decor DIY",
+    "23": "Professional Woodworking",
+    "24": "Official Movie Trailers",
+    "25": "Critical Movie Reviews",
+    "26": "Travel Asia Guide",
+    "27": "Travel Europe Guide",
+    "28": "Children Animation",
+    "29": "Funny Cat Videos",
+    "30": "Funny Dog Videos",
+    "31": "Stock Market Investing",
+    "32": "Daily Yoga Practice",
+    "33": "Gym Bodybuilding Tips",
+    "34": "Ancient History Facts",
+    "35": "Theoretical Physics",
+    "36": "Biology Explained",
+    "37": "Politics Commentary",
+    "38": "High Fashion Trends",
+    "39": "Classic Car Restoration",
+    "40": "Outdoor Gardening Basics",
+    "41": "DSLR Photography Tips",
+    "42": "Minecraft Gameplay",
+    "43": "Roblox Let's Play",
+    "44": "Hip Hop Beats",
+    "45": "Classical Piano Music",
+    "46": "Gadget Unboxing",
+    "47": "Professional Baking",
+    "48": "Adventure Travel Vlogs",
+    "49": "Tech Industry News",
+    "50": "Soccer Transfer News",
+    "51": "Historical Documentaries",
+    "52": "Professional Hair Care",
+    "53": "ASMR Object Tapping",
+    "54": "Social Prank Videos",
+    "55": "DIY Electronics Projects",
+    "56": "Film Theory Commentary",
+    "57": "Scenic Road Trips",
+    "58": "Surprise Toy Unboxing",
+    "59": "Exotic Reptile Care",
+    "60": "Personal Budgeting Tips",
+    "61": "Home Cardio Workouts",
+    "62": "Modern World History",
+    "63": "Space Astronomy News",
+    "64": "Live Political Debate",
+    "65": "Thrift Store Hauls",
+    "66": "New Car Test Drives",
+    "67": "Houseplant Care",
+    "68": "Photo Editing Tutorials",
+    "69": "Fantasy RPG Walkthroughs",
+    "70": "Tactical FPS Gameplay",
+    "71": "Instrumental Jazz",
+    "72": "PC Building Guide",
+    "73": "Healthy Meal Prep",
+    "74": "Family Vlog Channel",
+    "75": "Hollywood Celebrity News",
+    "76": "NBA Top Plays",
+    "77": "Python Coding Tutorials",
+    "78": "Beauty Product Hauls",
+    "79": "Visual ASMR Triggers",
+    "80": "Musical Parody Songs",
+    "81": "Creative Paper Crafts",
+    "82": "Independent Documentaries",
+    "83": "Global Budget Travel",
+    "84": "Early Learning Kids",
+    "85": "Backyard Bird Watching",
+    "86": "Cryptocurrency Market Analysis",
+    "87": "Core Pilates Workouts",
+    "88": "Modern Military History",
+    "89": "Organic Chemistry Tips",
+    "90": "Traditional Oil Painting",
+    "91": "Modern Digital Art",
+    "92": "Human Psychology Facts",
+    "93": "Western Philosophy",
+    "94": "Mental Self Improvement",
+    "95": "Guided Meditation",
+    "96": "True Crime Case Study",
+    "97": "Mystery Unsolved Crimes",
+    "98": "Minimalist Living Tips",
+    "99": "Eco Sustainable Living",
+    "100": "Wilderness Camping Gear"
   },
   "affinity": {
     "1": {
-      "2": 0.85,
-      "7": 0.9
+      "2": 0.8,
+      "42": 0.75,
+      "69": 0.6,
+      "70": 0.65
     },
     "2": {
-      "1": 0.85,
-      "7": 0.82,
-      "67": 0.41,
-      "48": 0.35
-    },
-    "7": {
-      "1": 0.9,
-      "2": 0.82
-    },
-    "3": {
-      "17": 0.78,
-      "42": 0.84
-    },
-    "17": {
-      "3": 0.78,
-      "42": 0.71
+      "1": 0.8,
+      "70": 0.7,
+      "76": 0.4
     },
     "42": {
-      "3": 0.84,
-      "17": 0.71
+      "1": 0.75,
+      "43": 0.85
     },
-    "5": {
-      "99": 0.92
-    },
-    "99": {
-      "5": 0.92
-    },
-    "4": {
-      "6": 0.65
-    },
-    "6": {
-      "4": 0.65
-    },
-    "8": {
-      "20": 0.75,
-      "46": 0.58
-    },
-    "20": {
-      "8": 0.75,
-      "46": 0.62
-    },
-    "46": {
-      "8": 0.58,
-      "20": 0.62
-    },
-    "14": {
-      "74": 0.7
-    },
-    "74": {
-      "14": 0.7
-    },
-    "11": {
-      "93": 0.55
-    },
-    "93": {
-      "11": 0.55
-    },
-    "21": {
-      "96": 0.48
-    },
-    "96": {
-      "21": 0.48
-    },
-    "55": {
-      "83": 0.77
-    },
-    "83": {
-      "55": 0.77
-    },
-    "10": {
-      "94": 0.45
-    },
-    "94": {
-      "10": 0.45
-    },
-    "31": {
-      "70": 0.52
+    "69": {
+      "1": 0.6
     },
     "70": {
-      "31": 0.52
+      "1": 0.65,
+      "2": 0.7
     },
-    "60": {
-      "53": 0.68
+    "76": {
+      "2": 0.4,
+      "13": 0.8
     },
-    "53": {
-      "60": 0.68
+    "3": {
+      "4": 0.55,
+      "44": 0.7
     },
-    "67": {
-      "2": 0.41
+    "4": {
+      "3": 0.55,
+      "71": 0.6,
+      "95": 0.5
     },
-    "48": {
-      "2": 0.35
-    },
-    "45": {
-      "72": 0.59
-    },
-    "72": {
-      "45": 0.59
-    },
-    "13": {
-      "59": 0.44
-    },
-    "59": {
-      "13": 0.44
-    },
-    "28": {
-      "90": 0.38
-    },
-    "90": {
-      "28": 0.38
+    "44": {
+      "3": 0.7,
+      "5": 0.45
     },
     "71": {
-      "61": 0.51
+      "4": 0.6
     },
-    "61": {
-      "71": 0.51
+    "95": {
+      "4": 0.5,
+      "32": 0.7
     },
-    "38": {
-      "77": 0.64
+    "5": {
+      "44": 0.45
+    },
+    "6": {
+      "7": 0.9,
+      "46": 0.85,
+      "49": 0.75,
+      "72": 0.65
+    },
+    "7": {
+      "6": 0.9,
+      "77": 0.85,
+      "72": 0.6
+    },
+    "46": {
+      "6": 0.85
+    },
+    "49": {
+      "6": 0.75
+    },
+    "72": {
+      "6": 0.65,
+      "7": 0.6
     },
     "77": {
-      "38": 0.64
+      "7": 0.85,
+      "15": 0.6
+    },
+    "8": {
+      "9": 0.7,
+      "47": 0.8,
+      "73": 0.7
+    },
+    "9": {
+      "8": 0.7
+    },
+    "47": {
+      "8": 0.8
+    },
+    "73": {
+      "8": 0.7
+    },
+    "10": {
+      "48": 0.75,
+      "74": 0.8
+    },
+    "48": {
+      "10": 0.75,
+      "26": 0.8,
+      "57": 0.8
+    },
+    "74": {
+      "10": 0.8
+    },
+    "11": {
+      "12": 0.8,
+      "37": 0.7,
+      "64": 0.65
+    },
+    "12": {
+      "11": 0.8
+    },
+    "37": {
+      "11": 0.7
+    },
+    "64": {
+      "11": 0.65
+    },
+    "13": {
+      "14": 0.9,
+      "50": 0.85,
+      "76": 0.8
+    },
+    "14": {
+      "13": 0.9
+    },
+    "50": {
+      "13": 0.85
+    },
+    "15": {
+      "16": 0.85,
+      "77": 0.6
+    },
+    "16": {
+      "15": 0.85,
+      "35": 0.8,
+      "36": 0.8,
+      "63": 0.75
+    },
+    "35": {
+      "16": 0.8,
+      "63": 0.9,
+      "89": 0.7
+    },
+    "36": {
+      "16": 0.8
+    },
+    "63": {
+      "16": 0.75,
+      "35": 0.9
+    },
+    "17": {
+      "18": 0.9,
+      "52": 0.75,
+      "78": 0.85
+    },
+    "18": {
+      "17": 0.9,
+      "52": 0.7
+    },
+    "52": {
+      "17": 0.75,
+      "18": 0.7
+    },
+    "78": {
+      "17": 0.85
+    },
+    "19": {
+      "53": 0.8,
+      "79": 0.75
+    },
+    "53": {
+      "19": 0.8
+    },
+    "79": {
+      "19": 0.75
+    },
+    "20": {
+      "21": 0.8,
+      "54": 0.6,
+      "80": 0.7
+    },
+    "21": {
+      "20": 0.8
+    },
+    "54": {
+      "20": 0.6
+    },
+    "80": {
+      "20": 0.7
+    },
+    "22": {
+      "23": 0.7,
+      "81": 0.75,
+      "40": 0.5
+    },
+    "23": {
+      "22": 0.7
+    },
+    "81": {
+      "22": 0.75,
+      "90": 0.6,
+      "91": 0.5
+    },
+    "40": {
+      "22": 0.5
+    },
+    "24": {
+      "25": 0.9,
+      "56": 0.75
+    },
+    "25": {
+      "24": 0.9
+    },
+    "56": {
+      "24": 0.75
+    },
+    "26": {
+      "27": 0.9,
+      "48": 0.8,
+      "83": 0.85
+    },
+    "27": {
+      "26": 0.9
+    },
+    "83": {
+      "26": 0.85
+    },
+    "28": {
+      "58": 0.8,
+      "84": 0.9
+    },
+    "58": {
+      "28": 0.8
+    },
+    "84": {
+      "28": 0.9
+    },
+    "29": {
+      "30": 0.85,
+      "59": 0.6
+    },
+    "30": {
+      "29": 0.85
+    },
+    "59": {
+      "29": 0.6
+    },
+    "31": {
+      "60": 0.9,
+      "86": 0.8
+    },
+    "60": {
+      "31": 0.9,
+      "86": 0.7
+    },
+    "86": {
+      "31": 0.8,
+      "60": 0.7
+    },
+    "32": {
+      "61": 0.75,
+      "87": 0.85,
+      "95": 0.7
+    },
+    "61": {
+      "32": 0.75,
+      "33": 0.8
+    },
+    "87": {
+      "32": 0.85
+    },
+    "33": {
+      "61": 0.8
+    },
+    "34": {
+      "51": 0.75,
+      "62": 0.85,
+      "88": 0.7
+    },
+    "51": {
+      "34": 0.75
+    },
+    "62": {
+      "34": 0.85
+    },
+    "88": {
+      "34": 0.7
+    },
+    "89": {
+      "35": 0.7
+    },
+    "38": {
+      "65": 0.8
+    },
+    "65": {
+      "38": 0.8
+    },
+    "39": {
+      "66": 0.85
+    },
+    "66": {
+      "39": 0.85
+    },
+    "41": {
+      "68": 0.9
+    },
+    "68": {
+      "41": 0.9
+    },
+    "43": {
+      "42": 0.85
+    },
+    "57": {
+      "48": 0.8,
+      "100": 0.8
+    },
+    "100": {
+      "57": 0.8
+    },
+    "90": {
+      "81": 0.6,
+      "91": 0.85
+    },
+    "91": {
+      "81": 0.5,
+      "90": 0.85
+    },
+    "92": {
+      "93": 0.7
+    },
+    "93": {
+      "92": 0.7,
+      "94": 0.75
+    },
+    "94": {
+      "93": 0.75,
+      "98": 0.8,
+      "99": 0.7
+    },
+    "98": {
+      "94": 0.8,
+      "99": 0.85
+    },
+    "99": {
+      "94": 0.7,
+      "98": 0.85
+    },
+    "96": {
+      "97": 0.95
+    },
+    "97": {
+      "96": 0.95
     }
   },
   "config_snapshot": {
@@ -287,31 +511,16 @@
     "density": 0.08,
     "power_law_alpha": 2.0,
     "length_sigma": 0.6,
-    "ground_truth": [
-      {
-        "itemset": [
-          3,
-          17,
-          42
-        ],
-        "target_support": 0.25
-      },
-      {
-        "itemset": [
-          5,
-          99
-        ],
-        "target_support": 0.1
-      },
-      {
-        "itemset": [
-          1,
-          2,
-          7
-        ],
-        "target_support": 0.3
-      }
+    "num_planted_patterns": 3,
+    "pattern_size_range": [
+      2,
+      4
     ],
+    "support_range": [
+      0.1,
+      0.3
+    ],
+    "overlap": 0.0,
     "noise_ratio": 0.3,
     "output_format": "spmf",
     "output_dir": "../datasets/fim/youtube_1k",

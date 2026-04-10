@@ -1,0 +1,2 @@
+dataset,algorithm,theta,num_transactions,num_items,num_mined,recall,avg_support_error,max_support_error,runtime_ms
+youtube_1k,FPGrowth,0.05,1000,100,2347,1.0,0.0,0.0,32

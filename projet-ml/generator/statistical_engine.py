@@ -85,9 +85,9 @@ class FIMGenerator:
         self.n: int = config["num_transactions"]
         self.m: int = config["num_items"]
         self.noise_ratio: float = float(config.get("noise_ratio", 0.0))
-        self.ground_truth_cfg: List[Dict] = config.get("ground_truth", [])
 
         self.avg_length: float = self._resolve_avg_length()
+        self.ground_truth_cfg: List[Dict] = self._generate_ground_truth_patterns()
 
     # ── Config resolution ────────────────────────────────────────────────────
 
@@ -116,6 +116,147 @@ class FIMGenerator:
 
         raise ValueError("Config must specify at least one of 'density' or 'avg_length'.")
 
+    def _generate_ground_truth_patterns(self) -> List[Dict]:
+        """
+        Programmatically generate planted pattern definitions.
+
+        Config fields
+        -------------
+        num_planted_patterns : int
+            Number of patterns to generate (P).
+        pattern_size_range : [int, int], optional
+            Min/max items per pattern. Default: [2, min(5, avg_length)].
+        support_range : [float, float], optional
+            Min/max target support. Default: [0.05, 0.30].
+        overlap : float, optional
+            Fraction of items reused from the shared pool across patterns
+            (0.0 = fully disjoint, 1.0 = maximum overlap). Default: 0.0.
+
+        Constraints respected
+        ---------------------
+        - Item IDs in [1, m].
+        - Pattern size ≤ floor(avg_length) so patterns don't dominate transactions.
+        - Total distinct pattern items ≤ m (cannot plant more items than exist).
+        - Each pattern's target support ≤ (1 - noise_ratio) since noise
+          transactions never receive planted patterns.
+        """
+        p_count = int(self.config.get("num_planted_patterns", 0))
+        if p_count <= 0:
+            return []
+
+        max_pattern_size = max(2, int(self.avg_length))
+        default_size_range = [2, min(5, max_pattern_size)]
+        size_range = self.config.get("pattern_size_range", default_size_range)
+        size_lo = max(2, int(size_range[0]))
+        size_hi = min(int(size_range[1]), max_pattern_size)
+        if size_lo > size_hi:
+            size_lo = size_hi
+
+        max_support = round(1.0 - self.noise_ratio, 2)
+        default_support_range = [0.05, min(0.30, max_support)]
+        support_range = self.config.get("support_range", default_support_range)
+        sup_lo = max(0.01, float(support_range[0]))
+        sup_hi = min(float(support_range[1]), max_support)
+        if sup_lo > sup_hi:
+            sup_lo = sup_hi
+
+        overlap = float(self.config.get("overlap", 0.0))
+        overlap = max(0.0, min(1.0, overlap))
+
+        # ── Capacity budget ─────────────────────────────────────────────────
+        # Reserve at most 50% of total transaction capacity for planted patterns
+        # so background items still dominate and distributions stay realistic.
+        n_eligible = int(self.n * (1.0 - self.noise_ratio))
+        total_capacity = n_eligible * self.avg_length
+        pattern_budget = total_capacity * 0.5
+
+        avg_size = (size_lo + size_hi) / 2.0
+        avg_sup = (sup_lo + sup_hi) / 2.0
+        estimated_cost = p_count * avg_size * avg_sup * self.n
+
+        if estimated_cost > pattern_budget:
+            # Scale down supports proportionally to fit within budget
+            scale = pattern_budget / estimated_cost
+            sup_hi = round(sup_hi * scale, 3)
+            sup_lo = round(min(sup_lo, sup_hi), 3)
+            sup_lo = max(0.01, sup_lo)
+            logger.info(
+                "Capacity budget: P=%d would need %.0f slots but budget is %.0f. "
+                "Auto-scaled support range to [%.3f, %.3f].",
+                p_count, estimated_cost, pattern_budget, sup_lo, sup_hi,
+            )
+
+        # Build a shared pool: items that can be reused across patterns
+        all_ids = list(range(1, self.m + 1))
+        self.rng.shuffle(all_ids)
+
+        shared_pool_size = max(1, int(self.m * 0.1))  # 10% of items
+        shared_pool = all_ids[:shared_pool_size]
+        private_pool = list(all_ids[shared_pool_size:])
+        private_idx = 0
+
+        patterns: List[Dict] = []
+        used_itemsets: set = set()  # track frozen sets to avoid duplicates
+
+        for _ in range(p_count):
+            size = int(self.rng.integers(size_lo, size_hi + 1))
+
+            # Determine how many items come from the shared pool
+            n_shared = int(round(size * overlap))
+            n_shared = min(n_shared, len(shared_pool), size - 1)  # at least 1 private
+            n_private = size - n_shared
+
+            # Pick shared items
+            if n_shared > 0:
+                shared_pick = self.rng.choice(
+                    shared_pool, size=n_shared, replace=False
+                ).tolist()
+            else:
+                shared_pick = []
+
+            # Pick private items (no reuse)
+            private_pick = []
+            while len(private_pick) < n_private and private_idx < len(private_pool):
+                private_pick.append(private_pool[private_idx])
+                private_idx += 1
+
+            # Fallback: if private pool exhausted, draw from full range
+            if len(private_pick) < n_private:
+                remaining = [
+                    i for i in range(1, self.m + 1)
+                    if i not in set(shared_pick) and i not in set(private_pick)
+                ]
+                need = n_private - len(private_pick)
+                if remaining and need > 0:
+                    extra = self.rng.choice(
+                        remaining, size=min(need, len(remaining)), replace=False
+                    ).tolist()
+                    private_pick.extend(extra)
+
+            itemset = sorted(set(shared_pick + private_pick))
+
+            # Avoid duplicate itemsets
+            key = frozenset(itemset)
+            if key in used_itemsets:
+                continue
+            used_itemsets.add(key)
+
+            # Random support within range
+            target_support = round(
+                float(self.rng.uniform(sup_lo, sup_hi)), 2
+            )
+
+            patterns.append({
+                "itemset": itemset,
+                "target_support": target_support,
+            })
+
+        logger.info(
+            "Generated %d planted patterns (size %d–%d, support %.2f–%.2f, overlap=%.2f)",
+            len(patterns), size_lo, size_hi, sup_lo, sup_hi, overlap,
+        )
+        return patterns
+
     # ─────────────────────────────────────────────────────────────────────────
     # Public entry point
     # ─────────────────────────────────────────────────────────────────────────
@@ -143,14 +284,14 @@ class FIMGenerator:
         # Step 2: transaction lengths (log-normal)
         lengths = self._generate_lengths()
 
-        # Step 3: assign patterns to transaction indices
-        assignments: Dict[int, set] = self._assign_patterns()
+        # Step 3: assign patterns to transaction indices (length-aware)
+        assignments: Dict[int, set] = self._assign_patterns(lengths)
 
         # Step 4: generate transactions
         transactions: List[Transaction] = []
         for t_idx in range(self.n):
             forced = assignments.get(t_idx, set())
-            # Transaction must be at least as long as its forced items
+            # Transaction length is the max of sampled length and forced items
             target_len = max(int(lengths[t_idx]), len(forced), 1)
             tx = self._generate_transaction(target_len, forced, item_weights)
             transactions.append(sorted(tx))
@@ -199,21 +340,32 @@ class FIMGenerator:
         raw = self.rng.lognormal(mu, sigma, self.n)
         return np.clip(np.round(raw), 1, self.m).astype(int)
 
-    def _assign_patterns(self) -> Dict[int, set]:
+    def _assign_patterns(self, lengths: np.ndarray) -> Dict[int, set]:
         """
         Assign planted itemsets to specific transaction indices.
 
-        Noise transactions (indices [n_eligible, n)) are never assigned patterns.
-        Multiple patterns can overlap on the same transaction.
+        Length-aware: a pattern is only assigned to a transaction if the
+        forced items (existing + new) would not exceed that transaction's
+        sampled length. This prevents combinatorial explosion when P is large.
 
-        The number of transactions containing pattern k is exactly:
+        Noise transactions (indices [n_eligible, n)) are never assigned patterns.
+        Patterns are assigned in random order to avoid bias toward early patterns.
+
+        The number of transactions containing pattern k is:
             count_k = round(target_support_k * n)
+        but may be slightly lower if capacity is exhausted.
         """
         n_eligible = int(self.n * (1.0 - self.noise_ratio))
-        eligible = np.arange(n_eligible)
         assignments: Dict[int, set] = {}
+        # Track forced item count per transaction for capacity checks
+        forced_size: Dict[int, int] = {}
 
-        for p in self.ground_truth_cfg:
+        # Shuffle pattern order to avoid systematic bias
+        pattern_order = list(range(len(self.ground_truth_cfg)))
+        self.rng.shuffle(pattern_order)
+
+        for p_idx in pattern_order:
+            p = self.ground_truth_cfg[p_idx]
             itemset = set(int(x) for x in p["itemset"])
             target_support = float(p["target_support"])
 
@@ -228,9 +380,41 @@ class FIMGenerator:
             count = round(target_support * self.n)
             count = min(count, n_eligible)
 
-            chosen = self.rng.choice(eligible, size=count, replace=False)
+            # Build candidate list: eligible transactions where this pattern fits
+            eligible_indices = []
+            for idx in range(n_eligible):
+                current_forced = forced_size.get(idx, 0)
+                # New items this pattern would add (not already forced)
+                existing = assignments.get(idx, set())
+                new_items = len(itemset - existing)
+                total_after = current_forced + new_items
+                if total_after <= int(lengths[idx]):
+                    eligible_indices.append(idx)
+
+            eligible_arr = np.array(eligible_indices)
+            actual_count = min(count, len(eligible_arr))
+
+            if actual_count < count:
+                logger.warning(
+                    "Pattern %s: only %d/%d transactions have capacity "
+                    "(target_support=%.2f). Actual support will be %.3f.",
+                    sorted(itemset), actual_count, count,
+                    target_support, actual_count / self.n,
+                )
+
+            if actual_count <= 0:
+                logger.warning(
+                    "Pattern %s: no eligible transactions — skipping.",
+                    sorted(itemset),
+                )
+                continue
+
+            chosen = self.rng.choice(eligible_arr, size=actual_count, replace=False)
             for idx in chosen.tolist():
+                existing = assignments.get(idx, set())
+                new_items = itemset - existing
                 assignments.setdefault(idx, set()).update(itemset)
+                forced_size[idx] = forced_size.get(idx, 0) + len(new_items)
 
         return assignments
 

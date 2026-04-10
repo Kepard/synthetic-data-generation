@@ -19,13 +19,12 @@
   "_note_sigma": "length_sigma controls right-skew of transaction lengths. 0.6 gives skewness ≈ 2 (realistic).",
   "length_sigma": 0.6,
 
-  "_section_patterns": "─── Ground-Truth Patterns ────────────────────────────────────────",
-  "_note_patterns": "itemset uses 1-based item IDs. target_support is a fraction of num_transactions.",
-  "ground_truth": [
-    {"itemset": [3, 17, 42],  "target_support": 0.25},
-    {"itemset": [5, 99],       "target_support": 0.10},
-    {"itemset": [1, 2, 7],    "target_support": 0.30}
-  ],
+  "_section_patterns": "─── Ground-Truth Patterns (auto-generated) ───────────────────────",
+  "_note_patterns": "Patterns are generated programmatically. Set num_planted_patterns and optional constraints.",
+  "num_planted_patterns": 3,
+  "pattern_size_range": [2, 4],
+  "support_range": [0.10, 0.30],
+  "overlap": 0.0,
 
   "_section_noise": "─── Noise ────────────────────────────────────────────────────────",
   "_note_noise": "Fraction of transactions that contain no planted pattern (pure background noise).",

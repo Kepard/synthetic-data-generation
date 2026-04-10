@@ -141,7 +141,7 @@ def main() -> None:
     catalog, affinity = generate_catalog(
         context=context,
         num_items=config["num_items"],
-        ground_truth_patterns=config.get("ground_truth", []),
+        ground_truth_patterns=[],
         model_name=model_name,
     )
 
