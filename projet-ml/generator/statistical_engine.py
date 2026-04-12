@@ -543,7 +543,7 @@ class FIMGenerator:
         payload = {
             "ground_truth": ground_truth,
             "catalog": {str(k): v for k, v in sorted(self.catalog.items())},
-            "affinity": {                                          # ← add this
+            "affinity": {
                 str(k): {str(kk): vv for kk, vv in v.items()}
                 for k, v in self.affinity.items()
             },
@@ -552,3 +552,346 @@ class FIMGenerator:
         with open(path, "w") as f:
             json.dump(payload, f, indent=2)
         logger.info("Ground-truth saved → %s", path)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# HUIMGenerator
+# ─────────────────────────────────────────────────────────────────────────────
+
+class HUIMGenerator(FIMGenerator):
+    """
+    Extends FIMGenerator to produce HUIM datasets.
+
+    Additions over FIMGenerator
+    ---------------------------
+    - External utility (profit) table: p(i) per item.
+    - Internal utilities per transaction: IU(i,t) = q(i,t) * p(i).
+    - Transaction utility: TU(t) = sum of IU(i,t) for all items in t.
+    - Planted patterns partitioned into frequent-HUIs and rare-HUIs via decouple_ratio.
+    - SPMF HUI-Miner output: 'items:TU:IU1 IU2 ...' (IU values pre-multiplied by p(i)).
+
+    Config fields (under "huim" sub-key)
+    -------------------------------------
+    profit_distribution  : "power_law" | "uniform"
+    profit_range         : [lo, hi]
+    quantity_distribution: "uniform" | "geometric"
+    quantity_range       : [lo, hi]
+    min_utility_threshold: float   (delta — minimum utility for a HUI)
+    decouple_ratio       : float   (fraction of planted HUIs that are rare, ∈ [0, 1])
+    support_threshold    : float   (theta — support boundary for decoupling table)
+    """
+
+    def __init__(
+        self,
+        config: Dict,
+        catalog: Catalog,
+        affinity: AffinityMatrix,
+    ) -> None:
+        huim_cfg = config.get("huim", {})
+        pr = huim_cfg.get("profit_range", [1, 100])
+        qr = huim_cfg.get("quantity_range", [1, 5])
+        self._profit_range: Tuple[int, int] = (int(pr[0]), int(pr[1]))
+        self._profit_dist: str = huim_cfg.get("profit_distribution", "power_law")
+        self._qty_range: Tuple[int, int] = (int(qr[0]), int(qr[1]))
+        self._qty_dist: str = huim_cfg.get("quantity_distribution", "uniform")
+        # 0 means "auto-calibrate" — see _calibrate_delta().
+        self._delta: float = float(huim_cfg.get("min_utility_threshold", 0))
+        self._decouple_ratio: float = float(huim_cfg.get("decouple_ratio", 0.0))
+        self._theta: float = float(huim_cfg.get("support_threshold", 0.10))
+
+        # Build profit table before super().__init__() so it is available when
+        # _generate_ground_truth_patterns() is called from within super().__init__().
+        # Use seed+1 so profits are independent from the structural RNG stream.
+        seed = config.get("seed", None)
+        profit_rng = np.random.default_rng((seed + 1) if seed is not None else None)
+        self.profits: Dict[int, int] = self._build_profit_table(
+            profit_rng, int(config["num_items"])
+        )
+
+        super().__init__(config, catalog, affinity)
+
+        # Delta calibration hint (skip when auto-calibration is requested)
+        if self._delta > 0:
+            avg_qty = (self._qty_range[0] + self._qty_range[1]) / 2.0
+            avg_profit = sum(self.profits.values()) / len(self.profits)
+            estimated_rare_utility = self._theta * 0.4 * self.n * 2.5 * avg_qty * avg_profit
+            if self._delta > estimated_rare_utility * 3:
+                logger.warning(
+                    "min_utility_threshold=%.0f may be too high for rare-HUI patterns. "
+                    "Estimated rare-HUI utility ≈ %.0f. Consider delta ≤ %.0f.",
+                    self._delta, estimated_rare_utility, estimated_rare_utility,
+                )
+
+    # ── Profit table ─────────────────────────────────────────────────────────
+
+    def _build_profit_table(self, rng: np.random.Generator, m: int) -> Dict[int, int]:
+        """Sample external utility (profit) for each of the m items."""
+        lo, hi = self._profit_range
+        if self._profit_dist == "power_law":
+            ranks = np.arange(1, m + 1, dtype=float)
+            raw = ranks ** (-1.5)
+            raw_min, raw_max = raw[-1], raw[0]
+            profits = np.round(
+                lo + (hi - lo) * (raw - raw_min) / (raw_max - raw_min)
+            ).astype(int)
+            rng.shuffle(profits)  # decouple profit rank from item ID
+        else:  # uniform
+            profits = rng.integers(lo, hi + 1, size=m)
+        return {i + 1: int(profits[i]) for i in range(m)}
+
+    # ── Pattern generation override ──────────────────────────────────────────
+
+    def _generate_ground_truth_patterns(self) -> List[Dict]:
+        """
+        Partition planted patterns into frequent-HUIs and rare-HUIs.
+
+        Patterns whose items have the highest combined profit are assigned as
+        rare-HUIs (target_support < theta) so that they can still reach delta
+        despite appearing in few transactions.
+        """
+        patterns = super()._generate_ground_truth_patterns()
+        if not patterns:
+            return patterns
+
+        n_rare = round(len(patterns) * self._decouple_ratio)
+        if n_rare <= 0:
+            for p in patterns:
+                p["pattern_type"] = "frequent_hui"
+            return patterns
+
+        # Highest-profit itemsets → rare-HUI (they can accumulate enough utility even rarely)
+        patterns.sort(
+            key=lambda p: sum(self.profits.get(i, 0) for i in p["itemset"]),
+            reverse=True,
+        )
+
+        max_support = round(1.0 - self.noise_ratio, 2)
+        for i, p in enumerate(patterns):
+            if i < n_rare:
+                p["target_support"] = round(
+                    float(self.rng.uniform(0.01, max(0.011, self._theta * 0.8))), 3
+                )
+                p["pattern_type"] = "rare_hui"
+            else:
+                if p["target_support"] < self._theta:
+                    p["target_support"] = round(
+                        float(self.rng.uniform(
+                            self._theta, min(self._theta * 2.0, max_support)
+                        )), 3
+                    )
+                p["pattern_type"] = "frequent_hui"
+
+        logger.info(
+            "HUIM pattern split: %d frequent-HUI, %d rare-HUI "
+            "(decouple_ratio=%.2f, theta=%.2f)",
+            len(patterns) - n_rare, n_rare, self._decouple_ratio, self._theta,
+        )
+        return patterns
+
+    # ── Public entry point ────────────────────────────────────────────────────
+
+    def generate(self) -> Tuple[List, Dict]:
+        """
+        Generate HUIM dataset.
+
+        Returns
+        -------
+        huim_transactions : list of (items, TU, item_utils)
+            items      : sorted list of item IDs
+            TU         : transaction utility = sum(IU(i,t) for i in items)
+            item_utils : IU(i,t) = q(i,t) * p(i), same order as items
+        ground_truth : dict
+        """
+        transactions, fim_gt = super().generate()
+        huim_txs = self._attach_utilities(transactions)
+        ground_truth = self._build_huim_ground_truth(huim_txs, fim_gt)
+        return huim_txs, ground_truth
+
+    def _attach_utilities(self, transactions: List[Transaction]) -> List[Tuple]:
+        """Compute IU(i,t) = q(i,t)*p(i) and TU for every transaction."""
+        lo, hi = self._qty_range
+        result = []
+        for tx in transactions:
+            if self._qty_dist == "geometric":
+                mean_q = (lo + hi) / 2.0
+                p_geom = min(1.0 / max(mean_q, 1.0), 1.0)
+                qtys = np.clip(self.rng.geometric(p_geom, size=len(tx)), lo, hi).tolist()
+            else:
+                qtys = self.rng.integers(lo, hi + 1, size=len(tx)).tolist()
+            item_utils = [int(q) * self.profits[item] for q, item in zip(qtys, tx)]
+            result.append((tx, sum(item_utils), item_utils))
+        return result
+
+    # ── Ground-truth measurement ──────────────────────────────────────────────
+
+    def _calibrate_delta(
+        self,
+        rare_utils: List[int],
+        freq_utils: List[int],
+    ) -> float:
+        """
+        Auto-adjust delta so that cell_B and cell_C are both non-empty.
+
+        Logic
+        -----
+        - If current delta already produces cell_B > 0 AND cell_C > 0: keep it.
+        - If max(rare_utils) > min(freq_utils): an overlap range exists;
+          set delta = midpoint.
+        - Otherwise (rare utilities all ≤ frequent utilities): set delta just
+          below max(rare_utils) so at least one rare pattern reaches the threshold.
+          Cell_C will be populated because all frequent patterns exceed the low delta.
+          This is a degraded-but-valid dataset; user should increase profit_range.
+        """
+        if not rare_utils or not freq_utils:
+            return self._delta
+
+        # delta=0 is the sentinel for "please auto-calibrate"
+        if self._delta > 0:
+            already_ok = (
+                any(u >= self._delta for u in rare_utils)
+                and any(u < self._delta for u in freq_utils)
+            )
+            if already_ok:
+                return self._delta
+
+        max_rare = max(rare_utils)
+        min_freq = min(freq_utils)
+
+        if max_rare > min_freq:
+            # Overlap range → midpoint gives non-empty B and C
+            calibrated = round((max_rare + min_freq) / 2)
+        else:
+            # No overlap: set delta so at least one rare pattern is a HUI
+            # (all frequent patterns will also be HUIs, so cell_C stays empty —
+            # user must increase profit_range to fix this)
+            calibrated = round(max_rare * 0.9)
+            logger.warning(
+                "Profit contrast too low for proper decoupling "
+                "(max rare utility=%.0f ≤ min frequent utility=%.0f). "
+                "Increase 'profit_range' to create rarer-but-profitable items.",
+                max_rare, min_freq,
+            )
+
+        logger.warning(
+            "Delta auto-calibrated: %.0f → %.0f "
+            "(max_rare=%.0f, min_freq=%.0f). "
+            "Set 'min_utility_threshold': %.0f in config to suppress this.",
+            self._delta, calibrated, max_rare, min_freq, calibrated,
+        )
+        return float(calibrated)
+
+    def _build_huim_ground_truth(self, huim_txs: List[Tuple], fim_gt: Dict) -> Dict:
+        """Extend FIM ground truth with utility measurements and decoupling table."""
+        tx_sets = [frozenset(tx) for tx, _, _ in huim_txs]
+        # Per-transaction item→IU lookup for fast utility computation
+        tx_iu = [
+            {item: iu for item, iu in zip(tx, ius)}
+            for tx, _, ius in huim_txs
+        ]
+
+        # _build_ground_truth (base class) creates new dicts that drop pattern_type.
+        # Rebuild the lookup from the original ground_truth_cfg.
+        pattern_type_lookup = {
+            frozenset(int(i) for i in p["itemset"]): p.get("pattern_type", "frequent_hui")
+            for p in self.ground_truth_cfg
+        }
+
+        total_db_utility = sum(tu for _, tu, _ in huim_txs)
+
+        # ── Pass 1: measure all utilities ────────────────────────────────────
+        raw = []
+        for p in fim_gt["planted_patterns"]:
+            itemset = frozenset(p["itemset"])
+            utility = sum(
+                sum(tx_iu[idx][item] for item in itemset)
+                for idx, tx_s in enumerate(tx_sets)
+                if itemset <= tx_s
+            )
+            ptype = pattern_type_lookup.get(itemset, "frequent_hui")
+            raw.append((p, itemset, utility, ptype))
+
+        # ── Delta calibration ────────────────────────────────────────────────
+        rare_utils = [u for _, _, u, t in raw if t == "rare_hui"]
+        freq_utils = [u for _, _, u, t in raw if t == "frequent_hui"]
+        effective_delta = self._calibrate_delta(rare_utils, freq_utils)
+
+        # ── Pass 2: classify with effective delta ────────────────────────────
+        cell_a, cell_b, cell_c, cell_d = [], [], [], []
+        planted = []
+
+        for p, itemset, utility, ptype in raw:
+            is_hui = utility >= effective_delta
+            is_frequent = p["measured_support"] >= self._theta
+
+            entry = {**p, "measured_utility": utility, "is_hui": is_hui, "pattern_type": ptype}
+            planted.append(entry)
+
+            if is_frequent and is_hui:
+                cell_a.append(p["itemset"])
+            elif not is_frequent and is_hui:
+                cell_b.append(p["itemset"])
+            elif is_frequent and not is_hui:
+                cell_c.append(p["itemset"])
+            else:
+                cell_d.append(p["itemset"])
+
+        if len(cell_b) == 0:
+            logger.warning(
+                "Decoupling WARNING: cell_B is empty after calibration. "
+                "Increase 'profit_range' in config for stronger utility contrast."
+            )
+
+        u_values = [tu for _, tu, _ in huim_txs]
+        return {
+            "planted_patterns": planted,
+            "dataset_stats": {
+                **fim_gt["dataset_stats"],
+                "total_db_utility": total_db_utility,
+                "avg_transaction_utility": round(float(np.mean(u_values)), 2),
+                "max_transaction_utility": int(max(u_values)) if u_values else 0,
+            },
+            "decoupling_table": {
+                "theta_used": self._theta,
+                "delta_configured": self._delta,
+                "delta_used": effective_delta,
+                "cell_A_count": len(cell_a), "cell_B_count": len(cell_b),
+                "cell_C_count": len(cell_c), "cell_D_count": len(cell_d),
+                "cell_A": cell_a, "cell_B": cell_b,
+                "cell_C": cell_c, "cell_D": cell_d,
+            },
+        }
+
+    # ── Output ────────────────────────────────────────────────────────────────
+
+    def save_ground_truth(self, ground_truth: Dict, path: Path) -> None:
+        """Save HUIM ground truth, including the profit table."""
+        path.parent.mkdir(parents=True, exist_ok=True)
+        payload = {
+            "ground_truth": ground_truth,
+            "profits": {str(k): v for k, v in sorted(self.profits.items())},
+            "catalog": {str(k): v for k, v in sorted(self.catalog.items())},
+            "affinity": {
+                str(k): {str(kk): vv for kk, vv in v.items()}
+                for k, v in self.affinity.items()
+            },
+            "config_snapshot": self.config,
+        }
+        with open(path, "w") as f:
+            json.dump(payload, f, indent=2)
+        logger.info("HUIM ground-truth saved → %s", path)
+
+    @staticmethod
+    def save_spmf_huim(huim_txs: List[Tuple], path: Path) -> None:
+        """
+        Write SPMF HUI-Miner format: 'item1 item2:TU:IU1 IU2' per line.
+        IU(i,t) = q(i,t) * p(i), as required by SPMF HUI-Miner.
+        """
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with open(path, "w") as f:
+            for tx, tu, item_utils in huim_txs:
+                items_str = " ".join(str(i) for i in tx)
+                utils_str = " ".join(str(u) for u in item_utils)
+                f.write(f"{items_str}:{tu}:{utils_str}\n")
+        logger.info(
+            "SPMF HUIM dataset saved → %s  (%d transactions)", path, len(huim_txs)
+        )

@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
 """
-generate.py — CLI entry point for FIM synthetic dataset generation.
+generate.py — CLI entry point for FIM / HUIM synthetic dataset generation.
 
 Usage
 -----
-    # Standard run (LLM catalog + statistical generation)
-    python generate.py --config config_fim_example.json
+    # FIM (default)
+    python generate.py --config config_fim.json
+
+    # HUIM
+    python generate.py --config config_huim.json --mode huim
 
     # Override output directory
-    python generate.py --config config.json --output-dir datasets/fim/my_experiment
+    python generate.py --config config.json --mode fim --output-dir datasets/fim/my_experiment
 
     # Verbose logging
     python generate.py --config config.json -v
@@ -19,9 +22,15 @@ Environment
 
 Output (inside output_dir/)
 -----------
-    <name>.dat                  SPMF-format transaction file
-    <name>_groundtruth.json     Planted patterns + measured supports + catalog
-    <name>_catalog.json         Item ID → name mapping (for reference)
+    FIM:
+        <name>.dat                  SPMF transaction file
+        <name>_groundtruth.json     Planted patterns + supports + catalog
+        <name>_catalog.json         Item ID → name mapping
+
+    HUIM:
+        <name>.dat                  SPMF HUI-Miner format (items:TU:IU1 IU2 ...)
+        <name>_groundtruth.json     Planted patterns + utilities + decoupling table
+        <name>_catalog.json         Item ID → name mapping
 """
 
 from __future__ import annotations
@@ -32,7 +41,7 @@ import logging
 import sys
 from pathlib import Path
 from llm_catalog import generate_catalog
-from statistical_engine import FIMGenerator
+from statistical_engine import FIMGenerator, HUIMGenerator
 
 
 
@@ -92,17 +101,70 @@ def _print_summary(dat_path: Path, ground_truth: dict) -> None:
     print()
 
 
+def _print_summary_huim(dat_path: Path, ground_truth: dict) -> None:
+    stats = ground_truth["dataset_stats"]
+    patterns = ground_truth["planted_patterns"]
+    dt = ground_truth.get("decoupling_table", {})
+
+    print()
+    print("━" * 62)
+    print(f"  Dataset  : {dat_path}")
+    print(f"  n        : {stats['num_transactions']}")
+    print(f"  |I|      : {stats['num_items']}")
+    print(f"  avg len  : {stats['avg_transaction_length']}")
+    print(f"  density  : {stats['density']:.4f}")
+    print(f"  DB util  : {stats.get('total_db_utility', '?')}")
+    print(f"  avg u(t) : {stats.get('avg_transaction_utility', '?')}")
+    print()
+    delta_used = dt.get("delta_used", "?")
+    delta_cfg  = dt.get("delta_configured", delta_used)
+    delta_str  = f"{delta_used}" if delta_used == delta_cfg else f"{delta_used}  (configured: {delta_cfg}, auto-calibrated)"
+    print(f"  δ (min utility threshold) : {delta_str}")
+    print(f"  θ (support threshold)     : {dt.get('theta_used', '?')}")
+    print()
+    if patterns:
+        print("  Planted patterns:")
+        for p in patterns:
+            sflag = "✓" if p["within_tolerance"] else "✗"
+            uflag = "✓" if p.get("is_hui") else "✗"
+            ptype = p.get("pattern_type", "?")
+            print(
+                f"    s{sflag}u{uflag} {str(p['itemset']):<26s}  "
+                f"sup={p['measured_support']:.3f}  "
+                f"util={p.get('measured_utility', '?'):<8}  "
+                f"[{ptype}]"
+            )
+    print()
+    if dt:
+        print("  Decoupling table (support vs utility):")
+        print(f"               | Frequent (≥θ) | Rare (<θ)")
+        print(f"    HUI (≥δ)   | A={dt['cell_A_count']:<6}        | B={dt['cell_B_count']}")
+        print(f"    Not HUI    | C={dt['cell_C_count']:<6}        | D={dt['cell_D_count']}")
+        if dt["cell_B_count"] == 0:
+            print("  ✗ WARNING: cell_B is empty — decoupling test FAILED!")
+        else:
+            print(
+                f"  ✓ Decoupling OK  (cell_B={dt['cell_B_count']}, cell_C={dt['cell_C_count']})"
+            )
+    print("━" * 62)
+    print()
+
+
 # ─────────────────────────────────────────────────────────────────────────────
 # Main
 # ─────────────────────────────────────────────────────────────────────────────
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="FIM synthetic dataset generator (LLM + statistical engine)",
+        description="FIM / HUIM synthetic dataset generator (LLM + statistical engine)",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=__doc__,
     )
     parser.add_argument("--config", required=True, help="Path to JSON config file")
+    parser.add_argument(
+        "--mode", choices=["fim", "huim"], default="fim",
+        help="Generation mode: 'fim' (default) or 'huim'",
+    )
     parser.add_argument(
         "--output-dir", default=None,
         help="Override output directory from config",
@@ -146,18 +208,33 @@ def main() -> None:
     )
 
     # ── Step 2: Statistical transaction generation ───────────────────────────
-    generator = FIMGenerator(config=config, catalog=catalog, affinity=affinity)
-    transactions, ground_truth = generator.generate()
+    if args.mode == "fim":
+        generator = FIMGenerator(config=config, catalog=catalog, affinity=affinity)
+        transactions, ground_truth = generator.generate()
 
-    # ── Step 3: Save outputs ─────────────────────────────────────────────────
-    FIMGenerator.save_spmf(transactions, dat_path)
-    generator.save_ground_truth(ground_truth, gt_path)
+        # ── Step 3: Save outputs ─────────────────────────────────────────────
+        FIMGenerator.save_spmf(transactions, dat_path)
+        generator.save_ground_truth(ground_truth, gt_path)
 
-    with open(cat_path, "w") as f:
-        json.dump({str(k): v for k, v in sorted(catalog.items())}, f, indent=2)
-    logger.info("Catalog saved → %s", cat_path)
+        with open(cat_path, "w") as f:
+            json.dump({str(k): v for k, v in sorted(catalog.items())}, f, indent=2)
+        logger.info("Catalog saved → %s", cat_path)
 
-    _print_summary(dat_path, ground_truth)
+        _print_summary(dat_path, ground_truth)
+
+    else:  # huim
+        generator = HUIMGenerator(config=config, catalog=catalog, affinity=affinity)
+        huim_txs, ground_truth = generator.generate()
+
+        # ── Step 3: Save outputs ─────────────────────────────────────────────
+        HUIMGenerator.save_spmf_huim(huim_txs, dat_path)
+        generator.save_ground_truth(ground_truth, gt_path)
+
+        with open(cat_path, "w") as f:
+            json.dump({str(k): v for k, v in sorted(catalog.items())}, f, indent=2)
+        logger.info("Catalog saved → %s", cat_path)
+
+        _print_summary_huim(dat_path, ground_truth)
 
 
 if __name__ == "__main__":
