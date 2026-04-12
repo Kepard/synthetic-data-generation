@@ -50,25 +50,34 @@ from collect_metrics import (
 #   remove_keys  (optional) top-level keys to drop before generation
 #                  e.g. remove "density" when sweeping avg_length so avg_length takes effect
 
-FIM_THETA = 0.05   # fixed support threshold for all FIM OFAT runs
+FIM_THETA = 0.10   # fixed support threshold for all FIM OFAT runs
+#
+# Why 0.10 and not 0.05:
+#   At high density or long avg_length, lowering θ causes the number of frequent
+#   itemsets to explode exponentially (e.g. density=0.20, θ=0.05 → millions of
+#   patterns → OOM on a laptop).  θ=0.10 keeps output tractable while still
+#   covering all planted patterns (support_range min = 0.10 in config_fim.json).
 
 FIM_SWEEPS = [
     {
         "dim": "density",
         "param": "density",
-        "values": [0.01, 0.05, 0.10, 0.20, 0.40],
+        # 0.20 and above at θ=0.10 with 100 items → still exponential output; cap at 0.15.
+        "values": [0.01, 0.05, 0.10, 0.15],
         "algorithms": ["FPGrowth", "Eclat"],
     },
     {
         "dim": "size",
         "param": "num_transactions",
-        "values": [100, 500, 2000, 10000],
+        # 10 000 rows × LLM catalog call is slow; 5 000 shows the same scaling trend.
+        "values": [100, 500, 2000, 5000],
         "algorithms": ["FPGrowth"],
     },
     {
         "dim": "avg_length",
         "param": "avg_length",
-        "values": [3, 5, 8, 15, 25],
+        # avg_length=15 → implied density ≈ 0.15; beyond that OOM risk same as density sweep.
+        "values": [3, 5, 8, 12],
         "remove_keys": ["density"],   # density takes precedence; remove it so avg_length governs
         "algorithms": ["FPGrowth", "Eclat"],
     },
