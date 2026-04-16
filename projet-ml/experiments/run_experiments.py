@@ -2,8 +2,9 @@
 """
 run_experiments.py — OFAT experiment runner for FIM and HUIM.
 
-Generates one dataset per OFAT point, runs SPMF algorithm(s),
-and appends metrics to a CSV file.
+The item catalog (LLM call) is generated ONCE per mode and reused across all
+OFAT sweep points.  The statistical generator is called directly (no subprocess).
+SPMF is still launched via subprocess because it is a Java binary.
 
 Usage (from projet-ml/):
     python experiments/run_experiments.py --mode fim
@@ -11,7 +12,7 @@ Usage (from projet-ml/):
     python experiments/run_experiments.py --mode fim --overwrite   # clear CSV first
 
 Environment:
-    GEMINI_API_KEY  required (forwarded to generate.py)
+    GEMINI_API_KEY  required for the Gemini catalog call
 """
 
 from __future__ import annotations
@@ -25,13 +26,20 @@ import time
 from pathlib import Path
 from typing import Any
 
+import numpy as np
+
 ROOT          = Path(__file__).resolve().parent.parent   # projet-ml/
 GENERATOR_DIR = ROOT / "generator"
 SPMF_JAR      = ROOT / "spmf" / "spmf.jar"
 FIM_CSV       = ROOT / "results" / "tables" / "fim_metrics.csv"
 HUIM_CSV      = ROOT / "results" / "tables" / "huim_metrics.csv"
 
+# Generator and metrics modules
+sys.path.insert(0, str(GENERATOR_DIR))
 sys.path.insert(0, str(Path(__file__).parent))
+
+from llm_catalog import generate_catalog
+from statistical_engine import FIMGenerator, HUIMGenerator
 from collect_metrics import (
     parse_spmf_output, parse_spmf_huim_output,
     compute_metrics, compute_huim_metrics,
@@ -69,7 +77,7 @@ FIM_SWEEPS = [
     {
         "dim": "size",
         "param": "num_transactions",
-        # 10 000 rows × LLM catalog call is slow; 5 000 shows the same scaling trend.
+        # 10 000 rows is slow; 5 000 shows the same scaling trend.
         "values": [100, 500, 2000, 5000],
         "algorithms": ["FPGrowth_itemsets"],
     },
@@ -89,7 +97,7 @@ FIM_SWEEPS = [
     },
 ]
 
-# Delta values are calibrated against ecommerce_1k: power-law profits [1,100],
+# Delta values calibrated for ecommerce_1k: power-law profits [1,100],
 # qty uniform [1,5], avg 8 items/tx → pattern utilities land in ~500–1600 range.
 HUIM_SWEEPS = [
     {
@@ -106,13 +114,17 @@ HUIM_SWEEPS = [
     },
 ]
 
-# ── Config patching ────────────────────────────────────────────────────────────
+# ── Config helpers ─────────────────────────────────────────────────────────────
 
-def patch_config(base_path: Path, patches: dict[str, Any],
+def load_base_config(path: Path) -> dict:
+    with open(path) as f:
+        return {k: v for k, v in json.load(f).items() if not k.startswith("_")}
+
+
+def patch_config(base: dict, patches: dict[str, Any],
                  remove_keys: list[str] | None = None) -> dict:
-    """Load base config, apply dot-path patches, return a new dict (no mutation)."""
-    with open(base_path) as f:
-        cfg = {k: v for k, v in json.load(f).items() if not k.startswith("_")}
+    """Apply dot-path patches to a config dict, return a new dict (no mutation)."""
+    cfg = dict(base)  # shallow copy is enough; patches create sub-dicts as needed
 
     for key_path, value in patches.items():
         keys = key_path.split(".")
@@ -126,25 +138,46 @@ def patch_config(base_path: Path, patches: dict[str, Any],
 
     return cfg
 
-# ── Subprocess helpers ─────────────────────────────────────────────────────────
+# ── Dataset generation ─────────────────────────────────────────────────────────
 
-def generate_dataset(config: dict, out_dir: Path, mode: str) -> None:
-    """Write config to a temp file and invoke generate.py."""
-    with tempfile.NamedTemporaryFile(mode="w", suffix=".json", delete=False) as f:
-        json.dump(config, f, indent=2)
-        tmp_path = Path(f.name)
+def generate_fim_point(cfg: dict, out_dir: Path,
+                       catalog: dict, affinity: np.ndarray) -> Path:
+    """Generate one FIM dataset point and save outputs.  Returns path to .dat file."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    name = out_dir.name
 
-    try:
-        subprocess.run(
-            [sys.executable, str(GENERATOR_DIR / "generate.py"),
-             "--mode", mode, "--config", str(tmp_path),
-             "--output-dir", str(out_dir)],
-            cwd=str(GENERATOR_DIR),
-            check=True,
-        )
-    finally:
-        tmp_path.unlink(missing_ok=True)
+    generator = FIMGenerator(config=cfg, catalog=catalog, affinity=affinity)
+    transactions, ground_truth = generator.generate()
 
+    dat_path = out_dir / f"{name}.dat"
+    FIMGenerator.save_spmf(transactions, dat_path)
+    generator.save_ground_truth(ground_truth, out_dir / f"{name}_groundtruth.json")
+    with open(out_dir / f"{name}_catalog.json", "w") as f:
+        json.dump({str(k): v for k, v in sorted(catalog.items())}, f, indent=2)
+
+    return dat_path
+
+
+def generate_huim_point(cfg: dict, out_dir: Path,
+                        catalog: dict, affinity: np.ndarray) -> tuple[Path, dict]:
+    """Generate one HUIM dataset point and save outputs.
+    Returns (dat_path, ground_truth) — ground_truth gives delta_used without a file round-trip.
+    """
+    out_dir.mkdir(parents=True, exist_ok=True)
+    name = out_dir.name
+
+    generator = HUIMGenerator(config=cfg, catalog=catalog, affinity=affinity)
+    huim_txs, ground_truth = generator.generate()
+
+    dat_path = out_dir / f"{name}.dat"
+    HUIMGenerator.save_spmf_huim(huim_txs, dat_path)
+    generator.save_ground_truth(ground_truth, out_dir / f"{name}_groundtruth.json")
+    with open(out_dir / f"{name}_catalog.json", "w") as f:
+        json.dump({str(k): v for k, v in sorted(catalog.items())}, f, indent=2)
+
+    return dat_path, ground_truth
+
+# ── SPMF runner ────────────────────────────────────────────────────────────────
 
 def run_spmf(algorithm: str, dat_path: Path, out_path: Path, threshold: str) -> int:
     """Run one SPMF algorithm and return wall-clock runtime in ms.
@@ -161,31 +194,29 @@ def run_spmf(algorithm: str, dat_path: Path, out_path: Path, threshold: str) -> 
     runtime_ms = int((time.perf_counter() - t0) * 1000)
 
     if not out_path.exists() or out_path.stat().st_size == 0:
-        stderr = result.stderr.strip()
         raise RuntimeError(
-            f"SPMF produced no output for algorithm '{algorithm}' "
-            f"(exit={result.returncode}).\n{stderr}"
+            f"SPMF produced no output for '{algorithm}' "
+            f"(exit={result.returncode}).\n{result.stderr.strip()}"
         )
 
     return runtime_ms
 
 # ── FIM sweep ─────────────────────────────────────────────────────────────────
 
-def run_fim_sweep(sweep: dict, csv_path: Path, first_write: bool) -> bool:
+def run_fim_sweep(sweep: dict, base_cfg: dict,
+                  catalog: dict, affinity: np.ndarray,
+                  csv_path: Path, first_write: bool) -> bool:
     print(f"\n── FIM dim: {sweep['dim']} ──")
-    base_cfg_path = GENERATOR_DIR / "config_fim.json"
-    threshold_arg = f"{int(FIM_THETA * 100)}%"   # SPMF expects percentage, e.g. "10%"
+    threshold_arg = f"{int(FIM_THETA * 100)}%"
 
     for v in sweep["values"]:
         label   = f"{sweep['dim']}_{str(v).replace('.', '_')}"
         out_dir = ROOT / "datasets" / "fim" / label
-        cfg     = patch_config(base_cfg_path, {sweep["param"]: v},
+        cfg     = patch_config(base_cfg, {sweep["param"]: v},
                                remove_keys=sweep.get("remove_keys"))
 
         print(f"  generating {label} …")
-        generate_dataset(cfg, out_dir, mode="fim")
-
-        dat_path = out_dir / f"{label}.dat"
+        dat_path = generate_fim_point(cfg, out_dir, catalog, affinity)
         gt_path  = out_dir / f"{label}_groundtruth.json"
 
         for algo in sweep["algorithms"]:
@@ -206,34 +237,38 @@ def run_fim_sweep(sweep: dict, csv_path: Path, first_write: bool) -> bool:
 
 
 def run_fim(overwrite: bool) -> None:
+    base_cfg = load_base_config(GENERATOR_DIR / "config_fim.json")
+
+    print("Generating FIM item catalog (once for all sweeps) …")
+    catalog, affinity = generate_catalog(
+        context=base_cfg["context"],
+        num_items=base_cfg["num_items"],
+        ground_truth_patterns=[],
+        model_name=base_cfg.get("gemini_model"),
+    )
+
     first_write = overwrite
     for sweep in FIM_SWEEPS:
-        first_write = run_fim_sweep(sweep, FIM_CSV, first_write)
+        first_write = run_fim_sweep(sweep, base_cfg, catalog, affinity,
+                                    FIM_CSV, first_write)
     print(f"\nFIM metrics → {FIM_CSV}")
 
 # ── HUIM sweep ─────────────────────────────────────────────────────────────────
 
-def run_huim_sweep(sweep: dict, csv_path: Path, first_write: bool) -> bool:
+def run_huim_sweep(sweep: dict, base_cfg: dict,
+                   catalog: dict, affinity: np.ndarray,
+                   csv_path: Path, first_write: bool) -> bool:
     print(f"\n── HUIM dim: {sweep['dim']} ──")
-    base_cfg_path = GENERATOR_DIR / "config_huim.json"
 
     for v in sweep["values"]:
         label   = f"{sweep['dim']}_{str(v).replace('.', '_')}"
         out_dir = ROOT / "datasets" / "huim" / label
-        cfg     = patch_config(base_cfg_path, {sweep["param"]: v})
+        cfg     = patch_config(base_cfg, {sweep["param"]: v})
 
         print(f"  generating {label} …")
-        generate_dataset(cfg, out_dir, mode="huim")
-
-        dat_path = out_dir / f"{label}.dat"
-        gt_path  = out_dir / f"{label}_groundtruth.json"
-
-        # Use the delta that was actually applied (may differ from v if auto-calibrated).
-        with open(gt_path) as f:
-            gt_data = json.load(f)
-        delta_used = (gt_data.get("ground_truth", {})
-                             .get("decoupling_table", {})
-                             .get("delta_used", v))
+        dat_path, ground_truth = generate_huim_point(cfg, out_dir, catalog, affinity)
+        gt_path    = out_dir / f"{label}_groundtruth.json"
+        delta_used = ground_truth["decoupling_table"]["delta_used"]
 
         for algo in sweep["algorithms"]:
             with tempfile.NamedTemporaryFile(suffix=".txt", delete=False) as tf:
@@ -255,9 +290,20 @@ def run_huim_sweep(sweep: dict, csv_path: Path, first_write: bool) -> bool:
 
 
 def run_huim(overwrite: bool) -> None:
+    base_cfg = load_base_config(GENERATOR_DIR / "config_huim.json")
+
+    print("Generating HUIM item catalog (once for all sweeps) …")
+    catalog, affinity = generate_catalog(
+        context=base_cfg["context"],
+        num_items=base_cfg["num_items"],
+        ground_truth_patterns=[],
+        model_name=base_cfg.get("gemini_model"),
+    )
+
     first_write = overwrite
     for sweep in HUIM_SWEEPS:
-        first_write = run_huim_sweep(sweep, HUIM_CSV, first_write)
+        first_write = run_huim_sweep(sweep, base_cfg, catalog, affinity,
+                                     HUIM_CSV, first_write)
     print(f"\nHUIM metrics → {HUIM_CSV}")
 
 # ── CLI ────────────────────────────────────────────────────────────────────────
