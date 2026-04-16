@@ -64,14 +64,14 @@ FIM_SWEEPS = [
         "param": "density",
         # 0.20 and above at θ=0.10 with 100 items → still exponential output; cap at 0.15.
         "values": [0.01, 0.05, 0.10, 0.15],
-        "algorithms": ["FPGrowth", "Eclat"],
+        "algorithms": ["FPGrowth_itemsets", "Eclat"],
     },
     {
         "dim": "size",
         "param": "num_transactions",
         # 10 000 rows × LLM catalog call is slow; 5 000 shows the same scaling trend.
         "values": [100, 500, 2000, 5000],
-        "algorithms": ["FPGrowth"],
+        "algorithms": ["FPGrowth_itemsets"],
     },
     {
         "dim": "avg_length",
@@ -79,13 +79,13 @@ FIM_SWEEPS = [
         # avg_length=15 → implied density ≈ 0.15; beyond that OOM risk same as density sweep.
         "values": [3, 5, 8, 12],
         "remove_keys": ["density"],   # density takes precedence; remove it so avg_length governs
-        "algorithms": ["FPGrowth", "Eclat"],
+        "algorithms": ["FPGrowth_itemsets", "Eclat"],
     },
     {
         "dim": "noise",
         "param": "noise_ratio",
         "values": [0.0, 0.1, 0.2, 0.4, 0.6],
-        "algorithms": ["FPGrowth"],
+        "algorithms": ["FPGrowth_itemsets"],
     },
 ]
 
@@ -147,21 +147,34 @@ def generate_dataset(config: dict, out_dir: Path, mode: str) -> None:
 
 
 def run_spmf(algorithm: str, dat_path: Path, out_path: Path, threshold: str) -> int:
-    """Run one SPMF algorithm and return wall-clock runtime in ms."""
+    """Run one SPMF algorithm and return wall-clock runtime in ms.
+
+    Note: SPMF exits with code 0 even on errors (wrong algorithm name, bad input).
+    We detect silent failures by checking that the output file is non-empty.
+    """
     t0 = time.perf_counter()
-    subprocess.run(
+    result = subprocess.run(
         ["java", "-jar", str(SPMF_JAR), "run", algorithm,
          str(dat_path), str(out_path), threshold],
-        check=True, capture_output=True,
+        capture_output=True, text=True,
     )
-    return int((time.perf_counter() - t0) * 1000)
+    runtime_ms = int((time.perf_counter() - t0) * 1000)
+
+    if not out_path.exists() or out_path.stat().st_size == 0:
+        stderr = result.stderr.strip()
+        raise RuntimeError(
+            f"SPMF produced no output for algorithm '{algorithm}' "
+            f"(exit={result.returncode}).\n{stderr}"
+        )
+
+    return runtime_ms
 
 # ── FIM sweep ─────────────────────────────────────────────────────────────────
 
 def run_fim_sweep(sweep: dict, csv_path: Path, first_write: bool) -> bool:
     print(f"\n── FIM dim: {sweep['dim']} ──")
     base_cfg_path = GENERATOR_DIR / "config_fim.json"
-    threshold_arg = str(FIM_THETA)   # SPMF FPGrowth / Eclat accept decimal fraction
+    threshold_arg = f"{int(FIM_THETA * 100)}%"   # SPMF expects percentage, e.g. "10%"
 
     for v in sweep["values"]:
         label   = f"{sweep['dim']}_{str(v).replace('.', '_')}"
