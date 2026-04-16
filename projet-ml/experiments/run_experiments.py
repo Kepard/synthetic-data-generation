@@ -18,6 +18,7 @@ Environment:
 from __future__ import annotations
 
 import argparse
+import copy
 import json
 import subprocess
 import sys
@@ -124,7 +125,7 @@ def load_base_config(path: Path) -> dict:
 def patch_config(base: dict, patches: dict[str, Any],
                  remove_keys: list[str] | None = None) -> dict:
     """Apply dot-path patches to a config dict, return a new dict (no mutation)."""
-    cfg = dict(base)  # shallow copy is enough; patches create sub-dicts as needed
+    cfg = copy.deepcopy(base)  # deep copy: nested dicts (e.g. huim.*) must not bleed across calls
 
     for key_path, value in patches.items():
         keys = key_path.split(".")
@@ -140,40 +141,30 @@ def patch_config(base: dict, patches: dict[str, Any],
 
 # ── Dataset generation ─────────────────────────────────────────────────────────
 
-def generate_fim_point(cfg: dict, out_dir: Path,
-                       catalog: dict, affinity: np.ndarray) -> Path:
-    """Generate one FIM dataset point and save outputs.  Returns path to .dat file."""
-    out_dir.mkdir(parents=True, exist_ok=True)
-    name = out_dir.name
+def _generate_dataset_point(
+    generator_cls,
+    save_fn,
+    cfg: dict,
+    out_dir: Path,
+    catalog: dict,
+    affinity: np.ndarray,
+    catalog_json: dict,
+) -> tuple[Path, dict]:
+    """Generate one dataset point and save outputs.  Returns (dat_path, ground_truth).
 
-    generator = FIMGenerator(config=cfg, catalog=catalog, affinity=affinity)
-    transactions, ground_truth = generator.generate()
-
-    dat_path = out_dir / f"{name}.dat"
-    FIMGenerator.save_spmf(transactions, dat_path)
-    generator.save_ground_truth(ground_truth, out_dir / f"{name}_groundtruth.json")
-    with open(out_dir / f"{name}_catalog.json", "w") as f:
-        json.dump({str(k): v for k, v in sorted(catalog.items())}, f, indent=2)
-
-    return dat_path
-
-
-def generate_huim_point(cfg: dict, out_dir: Path,
-                        catalog: dict, affinity: np.ndarray) -> tuple[Path, dict]:
-    """Generate one HUIM dataset point and save outputs.
-    Returns (dat_path, ground_truth) — ground_truth gives delta_used without a file round-trip.
+    catalog_json: pre-sorted {str(id): name} dict, written as-is to the catalog file.
     """
     out_dir.mkdir(parents=True, exist_ok=True)
     name = out_dir.name
 
-    generator = HUIMGenerator(config=cfg, catalog=catalog, affinity=affinity)
-    huim_txs, ground_truth = generator.generate()
+    generator = generator_cls(config=cfg, catalog=catalog, affinity=affinity)
+    data, ground_truth = generator.generate()
 
     dat_path = out_dir / f"{name}.dat"
-    HUIMGenerator.save_spmf_huim(huim_txs, dat_path)
+    save_fn(data, dat_path)
     generator.save_ground_truth(ground_truth, out_dir / f"{name}_groundtruth.json")
     with open(out_dir / f"{name}_catalog.json", "w") as f:
-        json.dump({str(k): v for k, v in sorted(catalog.items())}, f, indent=2)
+        json.dump(catalog_json, f, indent=2)
 
     return dat_path, ground_truth
 
@@ -204,7 +195,7 @@ def run_spmf(algorithm: str, dat_path: Path, out_path: Path, threshold: str) -> 
 # ── FIM sweep ─────────────────────────────────────────────────────────────────
 
 def run_fim_sweep(sweep: dict, base_cfg: dict,
-                  catalog: dict, affinity: np.ndarray,
+                  catalog: dict, affinity: np.ndarray, catalog_json: dict,
                   csv_path: Path, first_write: bool) -> bool:
     print(f"\n── FIM dim: {sweep['dim']} ──")
     threshold_arg = f"{int(FIM_THETA * 100)}%"
@@ -216,7 +207,10 @@ def run_fim_sweep(sweep: dict, base_cfg: dict,
                                remove_keys=sweep.get("remove_keys"))
 
         print(f"  generating {label} …")
-        dat_path = generate_fim_point(cfg, out_dir, catalog, affinity)
+        dat_path, _ = _generate_dataset_point(
+            FIMGenerator, FIMGenerator.save_spmf,
+            cfg, out_dir, catalog, affinity, catalog_json,
+        )
         gt_path  = out_dir / f"{label}_groundtruth.json"
 
         for algo in sweep["algorithms"]:
@@ -246,17 +240,18 @@ def run_fim(overwrite: bool) -> None:
         ground_truth_patterns=[],
         model_name=base_cfg.get("gemini_model"),
     )
+    catalog_json = {str(k): v for k, v in sorted(catalog.items())}
 
     first_write = overwrite
     for sweep in FIM_SWEEPS:
-        first_write = run_fim_sweep(sweep, base_cfg, catalog, affinity,
+        first_write = run_fim_sweep(sweep, base_cfg, catalog, affinity, catalog_json,
                                     FIM_CSV, first_write)
     print(f"\nFIM metrics → {FIM_CSV}")
 
 # ── HUIM sweep ─────────────────────────────────────────────────────────────────
 
 def run_huim_sweep(sweep: dict, base_cfg: dict,
-                   catalog: dict, affinity: np.ndarray,
+                   catalog: dict, affinity: np.ndarray, catalog_json: dict,
                    csv_path: Path, first_write: bool) -> bool:
     print(f"\n── HUIM dim: {sweep['dim']} ──")
 
@@ -266,7 +261,10 @@ def run_huim_sweep(sweep: dict, base_cfg: dict,
         cfg     = patch_config(base_cfg, {sweep["param"]: v})
 
         print(f"  generating {label} …")
-        dat_path, ground_truth = generate_huim_point(cfg, out_dir, catalog, affinity)
+        dat_path, ground_truth = _generate_dataset_point(
+            HUIMGenerator, HUIMGenerator.save_spmf_huim,
+            cfg, out_dir, catalog, affinity, catalog_json,
+        )
         gt_path    = out_dir / f"{label}_groundtruth.json"
         delta_used = ground_truth["decoupling_table"]["delta_used"]
 
@@ -299,10 +297,11 @@ def run_huim(overwrite: bool) -> None:
         ground_truth_patterns=[],
         model_name=base_cfg.get("gemini_model"),
     )
+    catalog_json = {str(k): v for k, v in sorted(catalog.items())}
 
     first_write = overwrite
     for sweep in HUIM_SWEEPS:
-        first_write = run_huim_sweep(sweep, base_cfg, catalog, affinity,
+        first_write = run_huim_sweep(sweep, base_cfg, catalog, affinity, catalog_json,
                                      HUIM_CSV, first_write)
     print(f"\nHUIM metrics → {HUIM_CSV}")
 
