@@ -179,15 +179,13 @@ def _parse_response(
         except (ValueError, TypeError):
             logger.warning("Ignoring malformed catalog entry: %r -> %r", k, v)
 
-    # Fill missing IDs with generic placeholders
     missing = [i for i in range(1, num_items + 1) if i not in catalog]
     if missing:
-        logger.warning(
-            "%d item(s) missing from LLM response — filled with generic names: %s …",
-            len(missing), missing[:5],
+        raise ValueError(
+            f"LLM response is missing {len(missing)} item(s) out of {num_items}. "
+            f"Missing IDs (first 10): {missing[:10]}. "
+            "Re-run — the model truncated."
         )
-        for i in missing:
-            catalog[i] = f"item_{i}"
 
     # ── Affinity matrix (symmetrized) ────────────────────────────────────────
     raw_affinities: List[Dict] = data.get("affinities", [])

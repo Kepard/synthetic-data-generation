@@ -1,3 +1,13 @@
 dataset,algorithm,delta,num_transactions,num_items,num_mined,hui_recall,cell_B_count,cell_C_count,runtime_ms
-ecommerce_1k,HUI-Miner,5000.0,1000,100,31,0.0,0,7,
-ecommerce_1k,HUI-Miner,800.0,1000,100,26,0.0,1,1,
+delta_120pct,HUI-Miner,1694,1000,100,1021670,0.75,1,4,599
+delta_120pct,FHM,1694,1000,100,1021670,0.75,1,4,639
+delta_150pct,HUI-Miner,2118,1000,100,399095,0.25,1,4,455
+delta_150pct,FHM,2118,1000,100,399095,0.25,1,4,458
+delta_200pct,HUI-Miner,2824,1000,100,124828,0.0,1,4,325
+delta_200pct,FHM,2824,1000,100,124828,0.0,1,4,308
+delta_300pct,HUI-Miner,4236,1000,100,26469,0.0,1,4,268
+delta_300pct,FHM,4236,1000,100,26469,0.0,1,4,260
+decouple_ratio_0_1,HUI-Miner,1467.0,1000,100,1119055,1.0,1,4,531
+decouple_ratio_0_1,FHM,1467.0,1000,100,1119055,1.0,1,4,558
+profit_dist_uniform,HUI-Miner,25740.0,1000,100,3137,1.0,1,2,215
+profit_dist_uniform,FHM,25740.0,1000,100,3137,1.0,1,2,291

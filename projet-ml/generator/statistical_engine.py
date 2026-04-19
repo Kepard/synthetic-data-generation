@@ -16,7 +16,6 @@ Key design constraints (from project spec)
 - Item support distribution must follow a power law: α ∈ [1.5, 3.0].
 - Transaction lengths must be right-skewed (skewness > 1).
 - Planted pattern support error must be < 0.05.
-- Density error must be < 15 %.
 """
 
 from __future__ import annotations
@@ -25,7 +24,7 @@ import json
 import logging
 import math
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Tuple
 
 import numpy as np
 
@@ -93,28 +92,12 @@ class FIMGenerator:
 
     def _resolve_avg_length(self) -> float:
         """
-        Density takes precedence over avg_length when both are specified.
-        Warns if the two are inconsistent (>15 % relative error).
+        Read avg_length from config. Density is derived via avg_length / num_items
+        (spec §3.1.1), so density is never a config input.
         """
-        density = self.config.get("density", None)
-        avg_length = self.config.get("avg_length", None)
-
-        if density is not None:
-            implied = density * self.m
-            if avg_length is not None:
-                rel_err = abs(implied - avg_length) / max(avg_length, 1e-9)
-                if rel_err > 0.15:
-                    logger.warning(
-                        "density=%.4f implies avg_length=%.2f but avg_length=%.2f "
-                        "was also given (%.0f%% discrepancy). Using density.",
-                        density, implied, avg_length, rel_err * 100,
-                    )
-            return float(np.clip(implied, 1.0, self.m))
-
-        if avg_length is not None:
-            return float(np.clip(avg_length, 1.0, self.m))
-
-        raise ValueError("Config must specify at least one of 'density' or 'avg_length'.")
+        if "avg_length" not in self.config:
+            raise ValueError("Config must specify 'avg_length'.")
+        return float(np.clip(self.config["avg_length"], 1.0, self.m))
 
     def _generate_ground_truth_patterns(self) -> List[Dict]:
         """
@@ -278,7 +261,9 @@ class FIMGenerator:
         )
 
         # Step 1: power-law item weights
-        alpha = float(self.config.get("power_law_alpha", 2.0))
+        if "power_law_alpha" not in self.config:
+            raise ValueError("Config must specify 'power_law_alpha'.")
+        alpha = float(self.config["power_law_alpha"])
         item_weights = self._generate_power_law_weights(alpha)
 
         # Step 2: transaction lengths (log-normal)
@@ -335,7 +320,9 @@ class FIMGenerator:
         Log-normal is intrinsically right-skewed for any sigma > 0.
         sigma=0.6 yields skewness ≈ 2.0, consistent with real retail datasets.
         """
-        sigma = float(self.config.get("length_sigma", 0.6))
+        if "length_sigma" not in self.config:
+            raise ValueError("Config must specify 'length_sigma'.")
+        sigma = float(self.config["length_sigma"])
         mu = _lognormal_mu(self.avg_length, sigma)
         raw = self.rng.lognormal(mu, sigma, self.n)
         return np.clip(np.round(raw), 1, self.m).astype(int)
@@ -598,12 +585,13 @@ class HUIMGenerator(FIMGenerator):
         self._delta: float = float(huim_cfg.get("min_utility_threshold", 0))
         self._decouple_ratio: float = float(huim_cfg.get("decouple_ratio", 0.0))
         self._theta: float = float(huim_cfg.get("support_threshold", 0.10))
+        if "profit_power_law_exponent" not in huim_cfg:
+            raise ValueError("HUIM config must specify 'profit_power_law_exponent'.")
+        self._profit_pl_exp: float = float(huim_cfg["profit_power_law_exponent"])
 
         # Build profit table before super().__init__() so it is available when
         # _generate_ground_truth_patterns() is called from within super().__init__().
-        # Use seed+1 so profits are independent from the structural RNG stream.
-        seed = config.get("seed", None)
-        profit_rng = np.random.default_rng((seed + 1) if seed is not None else None)
+        profit_rng = np.random.default_rng(config.get("seed", None))
         self.profits: Dict[int, int] = self._build_profit_table(
             profit_rng, int(config["num_items"])
         )
@@ -629,7 +617,7 @@ class HUIMGenerator(FIMGenerator):
         lo, hi = self._profit_range
         if self._profit_dist == "power_law":
             ranks = np.arange(1, m + 1, dtype=float)
-            raw = ranks ** (-1.5)
+            raw = ranks ** (-self._profit_pl_exp)
             raw_min, raw_max = raw[-1], raw[0]
             profits = np.round(
                 lo + (hi - lo) * (raw - raw_min) / (raw_max - raw_min)
@@ -730,40 +718,37 @@ class HUIMGenerator(FIMGenerator):
         freq_utils: List[int],
     ) -> float:
         """
-        Auto-adjust delta so that cell_B and cell_C are both non-empty.
+        Auto-adjust delta to maximize min(|cell_B|, |cell_C|).
 
-        Logic
-        -----
-        - If current delta already produces cell_B > 0 AND cell_C > 0: keep it.
-        - If max(rare_utils) > min(freq_utils): an overlap range exists;
-          set delta = midpoint.
-        - Otherwise (rare utilities all ≤ frequent utilities): set delta just
-          below max(rare_utils) so at least one rare pattern reaches the threshold.
-          Cell_C will be populated because all frequent patterns exceed the low delta.
-          This is a degraded-but-valid dataset; user should increase profit_range.
+        Rationale
+        ---------
+        Cell_B = rare patterns with utility ≥ delta  (support < theta, HUI).
+        Cell_C = frequent patterns with utility < delta (support ≥ theta, not HUI).
+        The decoupling experiment needs both populated — a sample of size 1 in
+        either cell is statistically fragile. Rather than using the midpoint of
+        the [min_freq, max_rare] overlap (which is blind to distribution shape),
+        we scan every candidate split point and pick the one that balances the
+        two cells. Candidates are the rare utilities themselves; B counts rare
+        ≥ delta, C counts freq < delta. Tie-breaker: larger |B|+|C|.
+
+        If current delta > 0 already produces both cells non-empty, keep it.
+        If no overlap exists (max_rare ≤ min_freq), profit contrast is too
+        low — set delta = 0.9 * max_rare so at least one rare pattern is a HUI
+        and warn the user to widen profit_range.
         """
         if not rare_utils or not freq_utils:
             return self._delta
 
-        # delta=0 is the sentinel for "please auto-calibrate"
         if self._delta > 0:
-            already_ok = (
-                any(u >= self._delta for u in rare_utils)
-                and any(u < self._delta for u in freq_utils)
-            )
-            if already_ok:
+            b = sum(1 for u in rare_utils if u >= self._delta)
+            c = sum(1 for u in freq_utils if u < self._delta)
+            if b > 0 and c > 0:
                 return self._delta
 
         max_rare = max(rare_utils)
         min_freq = min(freq_utils)
 
-        if max_rare > min_freq:
-            # Overlap range → midpoint gives non-empty B and C
-            calibrated = round((max_rare + min_freq) / 2)
-        else:
-            # No overlap: set delta so at least one rare pattern is a HUI
-            # (all frequent patterns will also be HUIs, so cell_C stays empty —
-            # user must increase profit_range to fix this)
+        if max_rare <= min_freq:
             calibrated = round(max_rare * 0.9)
             logger.warning(
                 "Profit contrast too low for proper decoupling "
@@ -771,6 +756,30 @@ class HUIMGenerator(FIMGenerator):
                 "Increase 'profit_range' to create rarer-but-profitable items.",
                 max_rare, min_freq,
             )
+        else:
+            # Scan: for each candidate delta, compute (|B|, |C|) and pick the
+            # split that maximizes min(|B|, |C|), breaking ties on |B|+|C|.
+            # Candidates = rare utilities (each is a natural B/C boundary).
+            best = None
+            for cand in sorted(set(rare_utils)):
+                if cand <= min_freq or cand > max_rare:
+                    continue
+                b = sum(1 for u in rare_utils if u >= cand)
+                c = sum(1 for u in freq_utils if u < cand)
+                score = (min(b, c), b + c)
+                if best is None or score > best[0]:
+                    best = (score, cand, b, c)
+
+            if best is None:
+                calibrated = round((max_rare + min_freq) / 2)
+            else:
+                _, calibrated, b, c = best
+                logger.info(
+                    "Delta scan: chose %.0f → |B|=%d, |C|=%d "
+                    "(overlap range [%.0f, %.0f]).",
+                    calibrated, b, c, min_freq, max_rare,
+                )
+                calibrated = round(calibrated)
 
         logger.warning(
             "Delta auto-calibrated: %.0f → %.0f "
