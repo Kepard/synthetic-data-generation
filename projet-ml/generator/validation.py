@@ -14,12 +14,12 @@ Implements exactly the four checks mandated by the spec, and nothing else:
 
 Usage
 -----
-    python validation.py --dataset ../datasets/fim/youtube_1k
-    python validation.py --dataset ../datasets/huim/ecommerce_1k
-    python validation.py --dataset <dir> --skip-repro       # faster
-    python validation.py --dataset <dir> --spmf-jar <path>
+    python validation.py --mode fim  --dataset ../datasets/fim/youtube_1k
+    python validation.py --mode huim --dataset ../datasets/huim/ecommerce_1k
+    python validation.py --mode fim  --dataset <dir> --skip-repro
+    python validation.py --mode fim  --dataset <dir> --spmf-jar <path>
+    python validation.py --mode fim  --structural-table         # cross-sweep table
 
-FIM vs HUIM is auto-detected from the .dat line format.
 Figures are saved next to the dataset file.
 """
 
@@ -38,7 +38,7 @@ import numpy as np
 from scipy.stats import linregress, skew
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from statistical_engine import FIMGenerator  # noqa: E402
+from statistical_engine import FIMGenerator, HUIMGenerator  # noqa: E402
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -63,14 +63,6 @@ def parse_spmf_huim(path: Path) -> list[tuple[list[int], int, list[int]]]:
             iutils = [int(x) for x in parts[2].split()]
             records.append((items, tu, iutils))
     return records
-
-
-def detect_mode(dat_path: Path) -> str:
-    with open(dat_path) as f:
-        for line in f:
-            if line.strip():
-                return "huim" if ":" in line else "fim"
-    raise ValueError(f"{dat_path} is empty")
 
 
 def resolve_paths(dataset_dir: Path) -> tuple[Path, Path]:
@@ -184,42 +176,49 @@ def step2b_skewness(lengths: list[int], out_dir: Path) -> dict:
 # Step 2c — Reproducibility: 5 runs, relative variance < 10% per metric
 # ─────────────────────────────────────────────────────────────────────────────
 
-def step2c_reproducibility(cfg: dict, n_runs: int = 5) -> dict:
+def step2c_reproducibility(cfg: dict, mode: str, n_runs: int = 5) -> dict:
     if not cfg:
         print("\n── Step 2c — Reproducibility ──\n  skipped (no config_snapshot)")
         return {"skipped": True}
 
+    gen_cls = HUIMGenerator if mode == "huim" else FIMGenerator
     rows = []
     for i in range(n_runs):
         run_cfg = dict(cfg, seed=i * 1000 + 7)
         catalog_stub = {k: f"item_{k}" for k in range(1, run_cfg["num_items"] + 1)}
-        gen = FIMGenerator(config=run_cfg, catalog=catalog_stub, affinity={})
+        gen = gen_cls(config=run_cfg, catalog=catalog_stub, affinity={})
         txs, gt = gen.generate()
         s = gt["dataset_stats"]
-        lens = [len(tx) for tx in txs]
+        # HUIM txs are (items, TU, item_utils) tuples; extract items for support stats.
+        items_only = [tx[0] for tx in txs] if mode == "huim" else txs
+        lens = [len(tx) for tx in items_only]
         cnt: dict[int, int] = {}
-        for tx in txs:
+        for tx in items_only:
             for it in tx:
                 cnt[it] = cnt.get(it, 0) + 1
         sups = np.array(sorted(cnt.values(), reverse=True), dtype=float) / s["num_transactions"]
         slope, *_ = linregress(np.log10(np.arange(1, len(sups) + 1, dtype=float)),
                                np.log10(sups))
-        rows.append({
+        metrics = {
             "density": s["density"],
             "avg_length": s["avg_transaction_length"],
             "alpha": -slope,
             "skewness": float(skew(lens)),
-        })
+        }
+        if mode == "huim":
+            metrics["total_utility"] = s["total_db_utility"]
+            metrics["avg_tx_utility"] = s["avg_transaction_utility"]
+        rows.append(metrics)
 
     arr = {k: np.array([r[k] for r in rows]) for k in rows[0]}
-    print(f"\n── Step 2c — Reproducibility ({n_runs} runs) ──")
+    print(f"\n── Step 2c — Reproducibility ({n_runs} runs, {mode}) ──")
     repro_ok = True
     for k, v in arr.items():
         mean = float(v.mean())
         rv = float(v.std() / max(abs(mean), 1e-9)) * 100
         ok = rv < 10.0
         repro_ok = repro_ok and ok
-        print(f"  {k:10s} mean={mean:.3f}  rel_var={rv:5.2f}%  [{'OK' if ok else 'FAIL'}]")
+        print(f"  {k:14s} mean={mean:.3f}  rel_var={rv:5.2f}%  [{'OK' if ok else 'FAIL'}]")
     print("  (spec: relative variance < 10% per metric)")
     return {"skipped": False, "repro_ok": repro_ok}
 
@@ -421,7 +420,7 @@ def validate_fim(dataset: Path, jar: Optional[Path], skip_repro: bool) -> int:
     s1 = step1_structural(n, m, lengths, cfg)
     s2a = step2a_power_law(transactions, n, dataset)
     s2b = step2b_skewness(lengths, dataset)
-    s2c = {"skipped": True} if skip_repro else step2c_reproducibility(cfg)
+    s2c = {"skipped": True} if skip_repro else step2c_reproducibility(cfg, "fim")
     s3 = ({"skipped": True} if jar is None
           else step3_fim_recall(dat, gt["planted_patterns"], n, jar))
     if jar is not None:
@@ -471,7 +470,7 @@ def validate_huim(dataset: Path, jar: Optional[Path], skip_repro: bool) -> int:
     s2a = step2a_power_law(fim_view, n, dataset)
     s2b = step2b_skewness(lengths, dataset)
     h2 = huim_profit_80_20(profits, dataset)
-    s2c = {"skipped": True} if skip_repro else step2c_reproducibility(cfg)
+    s2c = {"skipped": True} if skip_repro else step2c_reproducibility(cfg, "huim")
     h3 = ({"skipped": True} if jar is None
           else huim_recall(dat, gt["planted_patterns"], dt["delta_used"], jar))
     h4 = huim_decoupling(dt)
@@ -498,10 +497,65 @@ def validate_huim(dataset: Path, jar: Optional[Path], skip_repro: bool) -> int:
     return 0
 
 
+# ─────────────────────────────────────────────────────────────────────────────
+# Cross-sweep structural table (moved from experiments/plot_results.py)
+# ─────────────────────────────────────────────────────────────────────────────
+
+def print_structural_table(mode: str) -> int:
+    """Print relative-error table for all sweep datasets under datasets/<mode>/."""
+    datasets_dir = Path(__file__).resolve().parent.parent / "datasets" / mode
+    if not datasets_dir.exists():
+        print(f"No datasets directory at {datasets_dir}")
+        return 1
+
+    print(f"\nStructural validation — {mode.upper()}:")
+    hdr = f"  {'Dataset':<22} {'n_err%':>7} {'|I|_err%':>9} {'l̄_err%':>8} {'ρ_err%':>8}"
+    print(hdr)
+    print("  " + "-" * 58)
+
+    for d in sorted(datasets_dir.iterdir()):
+        gt_files = list(d.glob("*_groundtruth.json"))
+        if not gt_files:
+            continue
+        payload = json.load(open(gt_files[0]))
+        gt    = payload["ground_truth"]
+        stats = gt["dataset_stats"]
+        snap  = payload.get("config_snapshot", {})
+
+        n_req  = snap.get("num_transactions", stats["num_transactions"])
+        m_req  = snap.get("num_items", stats["num_items"])
+        rho_req = snap.get("density")
+        if rho_req is not None:
+            l_req = rho_req * m_req
+        elif snap.get("avg_length"):
+            l_req   = float(snap["avg_length"])
+            rho_req = l_req / m_req
+        else:
+            rho_req = stats["density"]
+            l_req   = rho_req * m_req
+
+        n_err   = abs(stats["num_transactions"] - n_req)   / max(n_req, 1)   * 100
+        m_err   = abs(stats["num_items"]        - m_req)   / max(m_req, 1)   * 100
+        l_err   = abs(stats["avg_transaction_length"] - l_req) / max(l_req, 1e-9) * 100
+        rho_err = abs(stats["density"]          - rho_req) / max(rho_req, 1e-9) * 100
+
+        n_flag   = " ⚠" if n_err   >= 1   else ""
+        rho_flag = " ⚠" if rho_err >= 15  else ""
+        l_flag   = " ⚠" if l_err   >= 10  else ""
+
+        print(f"  {d.name:<22} {n_err:>6.1f}%{n_flag:<2} {m_err:>8.1f}%  "
+              f"{l_err:>6.1f}%{l_flag:<2} {rho_err:>6.1f}%{rho_flag}")
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="Validate a dataset against spec §3.3.")
-    ap.add_argument("--dataset", type=Path, required=True,
+    ap.add_argument("--mode", choices=["fim", "huim"], required=True,
+                    help="Dataset mode (fim or huim). No auto-detect.")
+    ap.add_argument("--dataset", type=Path,
                     help="Dataset directory containing <name>.dat and <name>_groundtruth.json")
+    ap.add_argument("--structural-table", action="store_true",
+                    help="Print cross-sweep structural relative-error table for --mode and exit.")
     ap.add_argument("--spmf-jar", type=Path,
                     default=Path(__file__).resolve().parent.parent / "spmf" / "spmf.jar",
                     help="Path to spmf.jar")
@@ -509,12 +563,16 @@ def main() -> int:
                     help="Skip Step 2c reproducibility (5 regenerations)")
     args = ap.parse_args()
 
-    dat, _ = resolve_paths(args.dataset)
-    mode = detect_mode(dat)
+    if args.structural_table:
+        return print_structural_table(args.mode)
+
+    if args.dataset is None:
+        ap.error("--dataset is required unless --structural-table is given.")
+
     jar = args.spmf_jar if args.spmf_jar and args.spmf_jar.exists() else None
     if jar is None:
         print(f"WARNING: spmf.jar not found at {args.spmf_jar} — Step 3 will be skipped.")
-    return (validate_huim if mode == "huim" else validate_fim)(
+    return (validate_huim if args.mode == "huim" else validate_fim)(
         args.dataset, jar, args.skip_repro)
 
 

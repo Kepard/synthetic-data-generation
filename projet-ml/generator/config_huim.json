@@ -1,47 +1,33 @@
 {
-  "_comment": "HUIM dataset configuration. Keys starting with _ are ignored.",
-
-  "_section_context": "─── LLM Semantic Framing ─────────────────────────────────────────",
   "context": "Simulate an e-commerce store where transactions are customer orders. Items are products with varying unit profits: luxury electronics and specialty items carry high margins but sell rarely, while everyday consumables have low margins but appear in most baskets.",
   "gemini_model": "gemini-3-flash-preview",
 
-  "_section_structural": "─── Structural Parameters ────────────────────────────────────────",
   "num_transactions": 10000,
   "num_items": 100,
   "avg_length": 10,
 
-  "_section_distribution": "─── Distribution Parameters ──────────────────────────────────────",
   "power_law_alpha": 2.0,
   "length_sigma": 0.6,
 
-  "_section_patterns": "─── Ground-Truth Patterns ────────────────────────────────────────",
-  "_note_decouple": "decouple_ratio=0.30 → 3 rare-HUI patterns (cell B) + 7 frequent-HUI (cell A).",
   "num_planted_patterns": 10,
   "pattern_size_range": [2, 5],
   "support_range": [0.05, 0.30],
   "overlap": 0.2,
 
-  "_section_noise": "─── Noise ────────────────────────────────────────────────────────",
   "noise_ratio": 0.3,
 
-  "_section_huim": "─── HUIM-Specific Parameters ─────────────────────────────────────",
-  "_note_huim": "support_threshold (theta) separates frequent from rare in the decoupling table.",
   "huim": {
     "profit_distribution": "power_law",
-    "_note_profit_exp": "Exponent for profit power-law: p(r) ∝ r^(-exp). Higher = more skewed (a few high-margin items, many low).",
     "profit_power_law_exponent": 1.5,
     "profit_range": [1, 100],
     "quantity_distribution": "uniform",
     "quantity_range": [1, 5],
-    "_note_delta": "Auto-calibration: set to 0 (or omit) to let the generator find the optimal delta automatically as midpoint(max_rare_utility, min_freq_utility). The calibrated value is logged and stored in groundtruth.json under decoupling_table.delta_used — paste it here on the next run to suppress the warning.",
     "min_utility_threshold": 0,
     "decouple_ratio": 0.30,
     "support_threshold": 0.10
   },
 
-  "_section_output": "─── Output ───────────────────────────────────────────────────────",
   "output_dir": "../datasets/huim/ecommerce_1k",
 
-  "_section_reproducibility": "─── Reproducibility ──────────────────────────────────────────",
   "seed": 42
 }

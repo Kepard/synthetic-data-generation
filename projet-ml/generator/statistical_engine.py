@@ -580,7 +580,6 @@ class HUIMGenerator(FIMGenerator):
         self._profit_range: Tuple[int, int] = (int(pr[0]), int(pr[1]))
         self._profit_dist: str = huim_cfg.get("profit_distribution", "power_law")
         self._qty_range: Tuple[int, int] = (int(qr[0]), int(qr[1]))
-        self._qty_dist: str = huim_cfg.get("quantity_distribution", "uniform")
         # 0 means "auto-calibrate" — see _calibrate_delta().
         self._delta: float = float(huim_cfg.get("min_utility_threshold", 0))
         self._decouple_ratio: float = float(huim_cfg.get("decouple_ratio", 0.0))
@@ -597,18 +596,6 @@ class HUIMGenerator(FIMGenerator):
         )
 
         super().__init__(config, catalog, affinity)
-
-        # Delta calibration hint (skip when auto-calibration is requested)
-        if self._delta > 0:
-            avg_qty = (self._qty_range[0] + self._qty_range[1]) / 2.0
-            avg_profit = sum(self.profits.values()) / len(self.profits)
-            estimated_rare_utility = self._theta * 0.4 * self.n * 2.5 * avg_qty * avg_profit
-            if self._delta > estimated_rare_utility * 3:
-                logger.warning(
-                    "min_utility_threshold=%.0f may be too high for rare-HUI patterns. "
-                    "Estimated rare-HUI utility ≈ %.0f. Consider delta ≤ %.0f.",
-                    self._delta, estimated_rare_utility, estimated_rare_utility,
-                )
 
     # ── Profit table ─────────────────────────────────────────────────────────
 
@@ -700,12 +687,7 @@ class HUIMGenerator(FIMGenerator):
         lo, hi = self._qty_range
         result = []
         for tx in transactions:
-            if self._qty_dist == "geometric":
-                mean_q = (lo + hi) / 2.0
-                p_geom = min(1.0 / max(mean_q, 1.0), 1.0)
-                qtys = np.clip(self.rng.geometric(p_geom, size=len(tx)), lo, hi).tolist()
-            else:
-                qtys = self.rng.integers(lo, hi + 1, size=len(tx)).tolist()
+            qtys = self.rng.integers(lo, hi + 1, size=len(tx)).tolist()
             item_utils = [int(q) * self.profits[item] for q, item in zip(qtys, tx)]
             result.append((tx, sum(item_utils), item_utils))
         return result

@@ -2,41 +2,13 @@
 """
 collect_metrics.py — Parse SPMF output + ground-truth JSON → CSV metrics row.
 
-Usage
------
-    # FIM (default)
-    python collect_metrics.py \\
-        --spmf-output results/fpgrowth_0.05.txt \\
-        --groundtruth datasets/fim/youtube_1k/youtube_1k_groundtruth.json \\
-        --algorithm FPGrowth --theta 0.05 --runtime-ms 29 \\
-        --csv-out results/tables/fim_metrics.csv
-
-    # HUIM
-    python collect_metrics.py --mode huim \\
-        --spmf-output results/huiminer_5000.txt \\
-        --groundtruth datasets/huim/ecommerce_1k/ecommerce_1k_groundtruth.json \\
-        --algorithm HUI-Miner --delta 5000 --runtime-ms 41 \\
-        --csv-out results/tables/huim_metrics.csv
-
-    # Append mode (default). Use --overwrite to start fresh.
-
-Output columns (FIM)
---------------------
-    dataset, algorithm, theta, num_transactions, num_items,
-    num_mined, recall, avg_support_error, max_support_error, runtime_ms
-
-Output columns (HUIM)
----------------------
-    dataset, algorithm, delta, num_transactions, num_items,
-    num_mined, hui_recall, cell_B_count, cell_C_count, runtime_ms
+Library used by experiments/run_experiments.py.
 """
 
 from __future__ import annotations
 
-import argparse
 import csv
 import json
-import sys
 from pathlib import Path
 from typing import Optional
 
@@ -162,9 +134,6 @@ HUIM_FIELDNAMES = [
     "num_mined", "hui_recall", "cell_B_count", "cell_C_count", "runtime_ms",
 ]
 
-# Keep backward-compatible alias
-FIELDNAMES = FIM_FIELDNAMES
-
 
 def write_csv_row(row: dict, csv_path: Path, fieldnames: list, overwrite: bool = False) -> None:
     """Append (or overwrite) a single row to the CSV file."""
@@ -177,67 +146,3 @@ def write_csv_row(row: dict, csv_path: Path, fieldnames: list, overwrite: bool =
         if write_header:
             writer.writeheader()
         writer.writerow(row)
-
-
-def main() -> None:
-    parser = argparse.ArgumentParser(
-        description="Collect SPMF experiment metrics into a CSV file.",
-    )
-    parser.add_argument(
-        "--mode", choices=["fim", "huim"], default="fim",
-        help="Metric mode: 'fim' (default) or 'huim'",
-    )
-    parser.add_argument("--spmf-output", required=True, help="SPMF output .txt file")
-    parser.add_argument("--groundtruth", required=True, help="Ground-truth JSON file")
-    parser.add_argument("--algorithm", required=True, help="Algorithm name")
-    parser.add_argument("--theta", type=float, default=None, help="FIM support threshold")
-    parser.add_argument("--delta", type=float, default=None, help="HUIM utility threshold")
-    parser.add_argument("--runtime-ms", type=int, default=None, help="SPMF runtime in ms")
-    parser.add_argument(
-        "--csv-out", default=None,
-        help="Output CSV path (default: results/tables/fim_metrics.csv or huim_metrics.csv)",
-    )
-    parser.add_argument("--overwrite", action="store_true", help="Overwrite CSV instead of append")
-    args = parser.parse_args()
-
-    spmf_path = Path(args.spmf_output)
-    gt_path = Path(args.groundtruth)
-
-    if not spmf_path.exists():
-        print(f"ERROR: SPMF output not found: {spmf_path}", file=sys.stderr)
-        sys.exit(1)
-    if not gt_path.exists():
-        print(f"ERROR: Ground-truth not found: {gt_path}", file=sys.stderr)
-        sys.exit(1)
-
-    if args.mode == "fim":
-        if args.theta is None:
-            print("ERROR: --theta required for fim mode", file=sys.stderr)
-            sys.exit(1)
-        mined = parse_spmf_output(spmf_path)
-        row = compute_metrics(mined, gt_path, args.algorithm, args.theta, args.runtime_ms)
-        csv_out = Path(args.csv_out or "results/tables/fim_metrics.csv")
-        write_csv_row(row, csv_out, FIM_FIELDNAMES, overwrite=args.overwrite)
-        print(
-            f"{row['dataset']}: {row['algorithm']} θ={row['theta']}  "
-            f"mined={row['num_mined']}  recall={row['recall']}  "
-            f"runtime={row['runtime_ms']}ms"
-        )
-    else:  # huim
-        if args.delta is None:
-            print("ERROR: --delta required for huim mode", file=sys.stderr)
-            sys.exit(1)
-        mined = parse_spmf_huim_output(spmf_path)
-        row = compute_huim_metrics(mined, gt_path, args.algorithm, args.delta, args.runtime_ms)
-        csv_out = Path(args.csv_out or "results/tables/huim_metrics.csv")
-        write_csv_row(row, csv_out, HUIM_FIELDNAMES, overwrite=args.overwrite)
-        print(
-            f"{row['dataset']}: {row['algorithm']} δ={row['delta']}  "
-            f"mined={row['num_mined']}  hui_recall={row['hui_recall']}  "
-            f"cell_B={row['cell_B_count']} cell_C={row['cell_C_count']}  "
-            f"runtime={row['runtime_ms']}ms"
-        )
-
-
-if __name__ == "__main__":
-    main()

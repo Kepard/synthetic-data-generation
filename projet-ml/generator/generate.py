@@ -38,26 +38,14 @@ from __future__ import annotations
 import argparse
 import json
 import logging
-import sys
 from pathlib import Path
 from llm_catalog import generate_catalog
 from statistical_engine import FIMGenerator, HUIMGenerator
 
 
-
-
 # ─────────────────────────────────────────────────────────────────────────────
 # Helpers
 # ─────────────────────────────────────────────────────────────────────────────
-
-def _setup_logging(verbose: bool) -> None:
-    level = logging.DEBUG if verbose else logging.INFO
-    logging.basicConfig(
-        level=level,
-        format="%(asctime)s  %(levelname)-8s  %(message)s",
-        datefmt="%H:%M:%S",
-    )
-
 
 def _load_config(path: str) -> dict:
     with open(path) as f:
@@ -65,12 +53,6 @@ def _load_config(path: str) -> dict:
 
     # Strip JSON comments (keys starting with _)
     return {k: v for k, v in cfg.items() if not k.startswith("_")}
-
-
-def _resolve_output_dir(config: dict, override: str | None) -> Path:
-    if override:
-        return Path(override)
-    return Path(config.get("output_dir"))
 
 
 def _print_summary(dat_path: Path, ground_truth: dict) -> None:
@@ -174,7 +156,11 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    _setup_logging(args.verbose)
+    logging.basicConfig(
+        level=logging.DEBUG if args.verbose else logging.INFO,
+        format="%(asctime)s  %(levelname)-8s  %(message)s",
+        datefmt="%H:%M:%S",
+    )
     logger = logging.getLogger(__name__)
 
     # ── Load config ──────────────────────────────────────────────────────────
@@ -182,7 +168,7 @@ def main() -> None:
     logger.info("Config loaded from %s", args.config)
 
     # ── Resolve paths ────────────────────────────────────────────────────────
-    output_dir = _resolve_output_dir(config, args.output_dir)
+    output_dir = Path(args.output_dir or config["output_dir"])
     output_dir.mkdir(parents=True, exist_ok=True)
 
     dataset_name = output_dir.name
@@ -207,34 +193,23 @@ def main() -> None:
         model_name=model_name,
     )
 
-    # ── Step 2: Statistical transaction generation ───────────────────────────
+    # ── Step 2-3: generate, save, summarize (mode-dispatched) ────────────────
     if args.mode == "fim":
-        generator = FIMGenerator(config=config, catalog=catalog, affinity=affinity)
-        transactions, ground_truth = generator.generate()
+        gen_cls, save_fn, summary_fn = FIMGenerator, FIMGenerator.save_spmf, _print_summary
+    else:
+        gen_cls, save_fn, summary_fn = HUIMGenerator, HUIMGenerator.save_spmf_huim, _print_summary_huim
 
-        # ── Step 3: Save outputs ─────────────────────────────────────────────
-        FIMGenerator.save_spmf(transactions, dat_path)
-        generator.save_ground_truth(ground_truth, gt_path)
+    generator = gen_cls(config=config, catalog=catalog, affinity=affinity)
+    data, ground_truth = generator.generate()
 
-        with open(cat_path, "w") as f:
-            json.dump({str(k): v for k, v in sorted(catalog.items())}, f, indent=2)
-        logger.info("Catalog saved → %s", cat_path)
+    save_fn(data, dat_path)
+    generator.save_ground_truth(ground_truth, gt_path)
 
-        _print_summary(dat_path, ground_truth)
+    with open(cat_path, "w") as f:
+        json.dump({str(k): v for k, v in sorted(catalog.items())}, f, indent=2)
+    logger.info("Catalog saved → %s", cat_path)
 
-    else:  # huim
-        generator = HUIMGenerator(config=config, catalog=catalog, affinity=affinity)
-        huim_txs, ground_truth = generator.generate()
-
-        # ── Step 3: Save outputs ─────────────────────────────────────────────
-        HUIMGenerator.save_spmf_huim(huim_txs, dat_path)
-        generator.save_ground_truth(ground_truth, gt_path)
-
-        with open(cat_path, "w") as f:
-            json.dump({str(k): v for k, v in sorted(catalog.items())}, f, indent=2)
-        logger.info("Catalog saved → %s", cat_path)
-
-        _print_summary_huim(dat_path, ground_truth)
+    summary_fn(dat_path, ground_truth)
 
 
 if __name__ == "__main__":

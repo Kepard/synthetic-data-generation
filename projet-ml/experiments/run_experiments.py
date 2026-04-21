@@ -227,12 +227,11 @@ def _generate_dataset_point(
 SPMF_MAX_OUTPUT_MB = 50   # output files larger than this indicate too many patterns
 
 
-class SPMFOutputTooLarge(RuntimeError):
-    pass
-
-
-def run_spmf(algorithm: str, dat_path: Path, out_path: Path, threshold: str) -> int:
+def run_spmf(algorithm: str, dat_path: Path, out_path: Path, threshold: str) -> int | None:
     """Run one SPMF algorithm and return wall-clock runtime in ms.
+
+    Returns None (and prints a warning) when SPMF output exceeds
+    SPMF_MAX_OUTPUT_MB — callers should skip the row.
 
     Note: SPMF exits with code 0 even on errors (wrong algorithm name, bad input).
     We detect silent failures by checking that the output file is non-empty.
@@ -253,10 +252,9 @@ def run_spmf(algorithm: str, dat_path: Path, out_path: Path, threshold: str) -> 
 
     size_mb = out_path.stat().st_size / (1024 * 1024)
     if size_mb > SPMF_MAX_OUTPUT_MB:
-        raise SPMFOutputTooLarge(
-            f"SPMF output too large ({size_mb:.1f} MB > {SPMF_MAX_OUTPUT_MB} MB) "
-            f"for '{algorithm}' at threshold={threshold}. Lower δ or raise θ."
-        )
+        print(f"    WARN: '{algorithm}' output {size_mb:.1f} MB > "
+              f"{SPMF_MAX_OUTPUT_MB} MB at threshold={threshold}. Skipping row.")
+        return None
 
     return runtime_ms
 
@@ -264,7 +262,7 @@ def run_spmf(algorithm: str, dat_path: Path, out_path: Path, threshold: str) -> 
 
 def run_fim_sweep(sweep: dict, base_cfg: dict,
                   catalog: dict, affinity: np.ndarray, catalog_json: dict,
-                  csv_path: Path, first_write: bool) -> bool:
+                  csv_path: Path) -> None:
     print(f"\n── FIM dim: {sweep['dim']} ──")
     fim_theta = float(base_cfg["fim_theta"])
     threshold_arg = f"{int(fim_theta * 100)}%"
@@ -297,16 +295,15 @@ def run_fim_sweep(sweep: dict, base_cfg: dict,
                 spmf_out = Path(tf.name)
             try:
                 runtime_ms = run_spmf(algo, dat_path, spmf_out, threshold_arg)
+                if runtime_ms is None:
+                    continue
                 mined = parse_spmf_output(spmf_out)
                 row   = compute_metrics(mined, gt_path, algo, fim_theta, runtime_ms)
-                write_csv_row(row, csv_path, FIM_FIELDNAMES, overwrite=first_write)
-                first_write = False
+                write_csv_row(row, csv_path, FIM_FIELDNAMES)
                 print(f"    {algo}: mined={row['num_mined']}  "
                       f"recall={row['recall']}  {runtime_ms}ms")
             finally:
                 spmf_out.unlink(missing_ok=True)
-
-    return first_write
 
 
 def run_fim(overwrite: bool) -> None:
@@ -328,24 +325,32 @@ def run_fim(overwrite: bool) -> None:
     )
     catalog_json = {str(k): v for k, v in sorted(catalog.items())}
 
-    first_write = overwrite
+    if overwrite and FIM_CSV.exists():
+        FIM_CSV.unlink()
+
     for sweep in FIM_SWEEPS:
-        first_write = run_fim_sweep(sweep, base_cfg, catalog, affinity, catalog_json,
-                                    FIM_CSV, first_write)
+        run_fim_sweep(sweep, base_cfg, catalog, affinity, catalog_json, FIM_CSV)
     print(f"\nFIM metrics → {FIM_CSV}")
 
 # ── HUIM sweep ─────────────────────────────────────────────────────────────────
 
 def run_huim_sweep(sweep: dict, base_cfg: dict,
                    catalog: dict, affinity: np.ndarray, catalog_json: dict,
-                   csv_path: Path, first_write: bool) -> bool:
+                   csv_path: Path) -> None:
+    """
+    Build a list of (row_label, dat_path, gt_path, delta_used) mining jobs and
+    run SPMF on each one. This unifies the per-value path and the "share a
+    single dataset, vary δ at mining time" path from the delta sweep.
+    """
     print(f"\n── HUIM dim: {sweep['dim']} ──")
     base_patches: dict = sweep.get("base_patches", {})
     multiplier: float = float(sweep.get("delta_multiplier", 1.0))
+    share: bool = sweep.get("share_dataset", False)
 
-    if sweep.get("share_dataset"):
-        # Generate ONE dataset (auto-calibrate delta), then mine at varying thresholds.
-        # sweep["values"] are multipliers of the calibrated delta.
+    jobs: list[tuple[str, Path, Path, int]] = []
+
+    if share:
+        # Generate once with auto-calibrated δ, then mine at values[i] × δ_cal.
         base_label = f"{sweep['dim']}_base"
         out_dir    = ROOT / "datasets" / "huim" / base_label
         cfg        = patch_config(base_cfg, {**base_patches, sweep["param"]: 0})
@@ -356,65 +361,44 @@ def run_huim_sweep(sweep: dict, base_cfg: dict,
         )
         gt_path   = out_dir / f"{base_label}_groundtruth.json"
         cal_delta = ground_truth["decoupling_table"]["delta_used"]
-
         for mult in sweep["values"]:
-            actual_delta = int(mult * cal_delta)
-            label        = f"{sweep['dim']}_{int(mult * 100)}pct"
-            print(f"  mining {label} (δ={actual_delta}) …")
-            for algo in sweep["algorithms"]:
-                with tempfile.NamedTemporaryFile(suffix=".txt", delete=False) as tf:
-                    spmf_out = Path(tf.name)
-                try:
-                    runtime_ms = run_spmf(algo, dat_path, spmf_out, str(actual_delta))
-                    mined = parse_spmf_huim_output(spmf_out)
-                    row   = compute_huim_metrics(mined, gt_path, algo, actual_delta, runtime_ms)
-                    row["dataset"] = label   # override so CSV has a distinct row per threshold
-                    write_csv_row(row, csv_path, HUIM_FIELDNAMES, overwrite=first_write)
-                    first_write = False
-                    print(f"    {algo}: mined={row['num_mined']}  "
-                          f"hui_recall={row['hui_recall']}  {runtime_ms}ms")
-                except SPMFOutputTooLarge as e:
-                    print(f"    {algo}: SKIP — {e}")
-                finally:
-                    spmf_out.unlink(missing_ok=True)
-        return first_write
+            jobs.append((f"{sweep['dim']}_{int(mult * 100)}pct",
+                         dat_path, gt_path, int(mult * cal_delta)))
+    else:
+        for v in sweep["values"]:
+            label   = f"{sweep['dim']}_{_value_label(v)}"
+            out_dir = ROOT / "datasets" / "huim" / label
+            cfg     = patch_config(base_cfg, {**base_patches, sweep["param"]: v})
+            print(f"  generating {label} …")
+            dat_path, ground_truth = _generate_dataset_point(
+                HUIMGenerator, HUIMGenerator.save_spmf_huim,
+                cfg, out_dir, catalog, affinity, catalog_json,
+            )
+            gt_path    = out_dir / f"{label}_groundtruth.json"
+            cal_delta  = ground_truth["decoupling_table"]["delta_used"]
+            delta_used = int(multiplier * cal_delta)
+            if multiplier != 1.0:
+                print(f"    calibrated δ={cal_delta:.0f} × {multiplier} → mining at δ={delta_used}")
+            jobs.append((label, dat_path, gt_path, delta_used))
 
-    for v in sweep["values"]:
-        label   = f"{sweep['dim']}_{_value_label(v)}"
-        out_dir = ROOT / "datasets" / "huim" / label
-        # base_patches applied first so per-value patch can override them
-        cfg     = patch_config(base_cfg, {**base_patches, sweep["param"]: v})
-
-        print(f"  generating {label} …")
-        dat_path, ground_truth = _generate_dataset_point(
-            HUIMGenerator, HUIMGenerator.save_spmf_huim,
-            cfg, out_dir, catalog, affinity, catalog_json,
-        )
-        gt_path    = out_dir / f"{label}_groundtruth.json"
-        cal_delta  = ground_truth["decoupling_table"]["delta_used"]
-        delta_used = int(multiplier * cal_delta)
-        if multiplier != 1.0:
-            print(f"    calibrated δ={cal_delta:.0f} × {multiplier} → mining at δ={delta_used}")
-
+    for label, dat_path, gt_path, delta_used in jobs:
         for algo in sweep["algorithms"]:
             with tempfile.NamedTemporaryFile(suffix=".txt", delete=False) as tf:
                 spmf_out = Path(tf.name)
             try:
-                runtime_ms = run_spmf(algo, dat_path, spmf_out, str(int(delta_used)))
+                runtime_ms = run_spmf(algo, dat_path, spmf_out, str(delta_used))
+                if runtime_ms is None:
+                    continue
                 mined = parse_spmf_huim_output(spmf_out)
                 row   = compute_huim_metrics(mined, gt_path, algo, delta_used, runtime_ms)
-                write_csv_row(row, csv_path, HUIM_FIELDNAMES, overwrite=first_write)
-                first_write = False
+                row["dataset"] = label
+                write_csv_row(row, csv_path, HUIM_FIELDNAMES)
                 print(f"    {algo}: mined={row['num_mined']}  "
                       f"hui_recall={row['hui_recall']}  "
                       f"cell_B={row['cell_B_count']} cell_C={row['cell_C_count']}  "
                       f"{runtime_ms}ms")
-            except SPMFOutputTooLarge as e:
-                print(f"    {algo}: SKIP — {e}")
             finally:
                 spmf_out.unlink(missing_ok=True)
-
-    return first_write
 
 
 def run_huim(overwrite: bool) -> None:
@@ -429,10 +413,11 @@ def run_huim(overwrite: bool) -> None:
     )
     catalog_json = {str(k): v for k, v in sorted(catalog.items())}
 
-    first_write = overwrite
+    if overwrite and HUIM_CSV.exists():
+        HUIM_CSV.unlink()
+
     for sweep in HUIM_SWEEPS:
-        first_write = run_huim_sweep(sweep, base_cfg, catalog, affinity, catalog_json,
-                                     HUIM_CSV, first_write)
+        run_huim_sweep(sweep, base_cfg, catalog, affinity, catalog_json, HUIM_CSV)
     print(f"\nHUIM metrics → {HUIM_CSV}")
 
 # ── CLI ────────────────────────────────────────────────────────────────────────

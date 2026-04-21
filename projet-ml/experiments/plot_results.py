@@ -189,55 +189,6 @@ def plot_huim(rows: list[dict]) -> None:
                   FIGURES_DIR / f"huim_ofat_{dim}.png",
                   f"HUIM OFAT — {dim}")
 
-# ── Structural validation table ────────────────────────────────────────────────
-
-def print_structural_table(rows: list[dict], mode: str) -> None:
-    """Print relative-error table for all sweep datasets."""
-    import json
-
-    datasets_dir = ROOT / "datasets" / mode
-    if not datasets_dir.exists():
-        return
-
-    print(f"\nStructural validation — {mode.upper()}:")
-    hdr = f"  {'Dataset':<22} {'n_err%':>7} {'|I|_err%':>9} {'l̄_err%':>8} {'ρ_err%':>8}"
-    print(hdr)
-    print("  " + "-" * 58)
-
-    for d in sorted(datasets_dir.iterdir()):
-        gt_files = list(d.glob("*_groundtruth.json"))
-        if not gt_files:
-            continue
-        payload = json.load(open(gt_files[0]))
-        gt    = payload["ground_truth"]
-        stats = gt["dataset_stats"]
-        snap  = payload.get("config_snapshot", {})
-
-        n_req  = snap.get("num_transactions", stats["num_transactions"])
-        m_req  = snap.get("num_items", stats["num_items"])
-        # density takes precedence over avg_length (matches _resolve_avg_length logic)
-        rho_req = snap.get("density")
-        if rho_req is not None:
-            l_req = rho_req * m_req
-        elif snap.get("avg_length"):
-            l_req   = float(snap["avg_length"])
-            rho_req = l_req / m_req
-        else:
-            rho_req = stats["density"]
-            l_req   = rho_req * m_req
-
-        n_err   = abs(stats["num_transactions"] - n_req)   / max(n_req, 1)   * 100
-        m_err   = abs(stats["num_items"]        - m_req)   / max(m_req, 1)   * 100
-        l_err   = abs(stats["avg_transaction_length"] - l_req) / max(l_req, 1e-9) * 100
-        rho_err = abs(stats["density"]          - rho_req) / max(rho_req, 1e-9) * 100
-
-        n_flag   = " ⚠" if n_err   >= 1   else ""
-        rho_flag = " ⚠" if rho_err >= 15  else ""
-        l_flag   = " ⚠" if l_err   >= 10  else ""
-
-        print(f"  {d.name:<22} {n_err:>6.1f}%{n_flag:<2} {m_err:>8.1f}%  "
-              f"{l_err:>6.1f}%{l_flag:<2} {rho_err:>6.1f}%{rho_flag}")
-
 # ── CLI ────────────────────────────────────────────────────────────────────────
 
 def main() -> None:
@@ -249,7 +200,6 @@ def main() -> None:
         rows = _load_csv(FIM_CSV)
         if rows:
             plot_fim(rows)
-            print_structural_table(rows, "fim")
         else:
             print(f"No FIM data at {FIM_CSV}")
 
@@ -257,7 +207,6 @@ def main() -> None:
         rows = _load_csv(HUIM_CSV)
         if rows:
             plot_huim(rows)
-            print_structural_table(rows, "huim")
         else:
             print(f"No HUIM data at {HUIM_CSV}")
 
