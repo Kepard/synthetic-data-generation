@@ -88,20 +88,22 @@ FIM_SWEEPS = [
     {
         "dim": "size",
         "param": "num_transactions",
-        # 10 000+ rows is slow on a laptop; 5 000 shows the same scaling trend.
-        "values": [100, 500, 2000, 5000],
+        # Brackets the baseline (10 000) without pushing into multi-minute runs.
+        "values": [500, 2000, 5000, 10000],
         "algorithms": ["FPGrowth_itemsets"],
     },
     {
         "dim": "avg_length",
         "param": "avg_length",
-        "values": [3, 5, 8, 12],
+        # Includes the baseline ℓ̄=10.
+        "values": [3, 5, 8, 10, 15],
         "algorithms": ["FPGrowth_itemsets", "Eclat"],
     },
     {
         "dim": "noise",
         "param": "noise_ratio",
-        "values": [0.0, 0.1, 0.2, 0.4, 0.6],
+        # Includes the baseline noise=0.3.
+        "values": [0.0, 0.1, 0.3, 0.5],
         "algorithms": ["FPGrowth_itemsets"],
     },
     {
@@ -131,9 +133,11 @@ HUIM_SWEEPS = [
     {
         "dim": "delta",
         "param": "huim.min_utility_threshold",
-        # Share one dataset; values are MULTIPLIERS of the auto-calibrated delta.
-        # Minimum multiplier 1.5: at 1.0× the output explodes (85–95 MB on a laptop).
-        "values": [1.5, 2.0, 2.5, 3.0, 4.0],
+        # Share one dataset; values are MULTIPLIERS of the auto-calibrated δ.
+        # Spans both sides of 1.0× so recall transitions from ≈1.0 (δ below
+        # planted-HUI utilities) to ≈0 (δ above them) instead of only the
+        # dead zone. 0.8× may produce large SPMF outputs for dense configs.
+        "values": [0.8, 1.0, 1.2, 1.5, 2.0],
         "algorithms": ["HUI-Miner", "FHM"],
         "share_dataset": True,   # generate once, mine at varying thresholds
     },

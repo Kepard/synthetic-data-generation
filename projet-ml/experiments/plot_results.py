@@ -143,9 +143,10 @@ def _plot_dim(
         ax.grid(True, alpha=0.25)
 
         # Use log scale for mined-count axes when range spans > 2 orders of magnitude
-        all_y = [float(r.get(col_name, 0) or 0)
-                 for (_, _, r) in entries if r.get(col_name, "")]
-        if all_y and max(all_y) > 100 * max(min(y for y in all_y if y > 0), 1):
+        all_y    = [float(r.get(col_name, 0) or 0)
+                    for (_, _, r) in entries if r.get(col_name, "")]
+        positive = [y for y in all_y if y > 0]
+        if positive and max(positive) > 100 * max(min(positive), 1):
             try:
                 ax.set_yscale("log")
             except Exception:
