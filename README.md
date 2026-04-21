@@ -2,92 +2,138 @@
 
 ## Project Overview
 
-Welcome to the **M1 ISD Machine Learning Project repository**!  
-This repository contains all the materials for the course project, including:
-
-- Slides introducing the project  
-- Two project topics for students to choose from  
-
-Students will work in **groups of 4**. Each group selects **one topic** and completes the associated tasks.
-
----
+M1 ISD course project. Students work in groups of 4 and choose one of two topics.
+Our group selected **Topic 2 – LLM-Based Synthetic Data for Pattern Mining**.
 
 ## Student Group Information
 
-**Group members:**
+- Bogdan Gorelov
+- Hacene Ourlis
+- Mohand Zeggane
+- Raouf Medjadj
 
-- Student 1: Bogdan Gorelov
-- Student 2: Hacene Ourlis
-- Student 3: Mohand Zeggane
-- Student 4: Raouf Medjadj
-- Chosen topic: LLM-Based Synthetic Data for Pattern Mining
+## Topic 2 – LLM-Based Synthetic Data for Pattern Mining
 
----
+**Objective.** Generate synthetic transactional data with LLMs for pattern-mining
+experiments (FIM + HUIM), and evaluate the generator with SPMF algorithms.
 
-## Project Topics
+**Scope.**
+- Part 1 – prompt design + dataset-property definitions (density, sparsity,
+  power-law item distribution, frequent/rare patterns). Inspiration:
+  [IBMGenerator](https://github.com/zakimjz/IBMGenerator).
+- Part 2 – generate datasets across OFAT sweeps, validate statistical
+  properties, run SPMF miners (FPGrowth / Eclat for FIM; HUI-Miner / FHM for HUIM).
+- Part 3 – reproducible repository (this README).
 
-### **Topic 1 – High Utility Itemset Mining (HUIM) via Declarative Modeling**
-
-**Objective:**  
-Study and model the HUIM problem using a declarative approach with ChocoMining.  
-
-**Tasks:**
-- **Part 1 – Modeling (ChocoMining)**  
-  - Implement a HUIM model using ChocoMining  
-  - Define items, utilities, and the minimum utility threshold  
-  - Ensure the model correctly enumerates high-utility itemsets  
-  - [ChocoMining link](https://gitlab.com/chaver/choco-mining)
-
-- **Part 2 – Experimental Evaluation**  
-  - Compare your declarative HUIM model with state-of-the-art specialized algorithms from SPMF  
-  - Use benchmark datasets: [SPMF datasets](https://www.philippe-fournier-viger.com/spmf/index.php?link=datasets.php)  
-  - Evaluate performance: runtime, number of patterns, scalability  
-  - [SPMF link](https://www.philippe-fournier-viger.com/spmf/)
-
-- **Part 3 – User Constraints**  
-  - Design and add user-defined constraints (item inclusion/exclusion, size limits, utility bounds)  
-  - Study their impact on performance and solution space  
-  - Compare declarative vs. specialized approaches under constraints  
-
-- **Bonus 1 – SAT-based Approach**  
-  - Model HUIM (or a constrained variant) using SAT or MaxSAT  
-  - Compare SAT-based solving with ChocoMining and SPMF  
-  - Discuss strengths and limitations of SAT vs. CP vs. specialized algorithms  
-  - [Paper link](https://hal.science/hal-03466365v1)
-
-- **Bonus 2 – Global Constraints (ChocoMining)**  
-  - Propose and implement a global HUIM constraint  
-  - Discuss expressiveness vs. efficiency  
+Architecture: Gemini produces the semantic catalog + affinity matrix; a
+declarative statistical engine plants patterns and samples transactions with
+controlled distributions.
 
 ---
 
-### **Topic 2 – LLM-Based Synthetic Data for Pattern Mining**
+## Reproduction
 
-**Objective:**  
-Study and implement synthetic transactional data generation using Large Language Models (LLMs) for pattern mining experiments.  
+### 1. Prerequisites
 
-**Tasks:**
-- **Part 1 – Literature Review and Prompt Design**  
-  - Review existing methods for synthetic data generation (classical and AI-based)  
-  - Identify key dataset properties: density, sparsity, item distribution, frequent/rare patterns, temporal evolution  
-  - Design prompts to guide the LLM for structured dataset generation
-  - Reference implementation / inspiration: [IBMGenerator on GitHub](https://github.com/zakimjz/IBMGenerator)
+- Python 3.13
+- [`uv`](https://docs.astral.sh/uv/) for dependency management
+- Java (for SPMF). `spmf.jar` ships at `projet-ml/spmf/spmf.jar`.
+- A Gemini API key with access to `gemini-3-flash-preview`
 
+```bash
+cd projet-ml
+uv sync
+export GEMINI_API_KEY=<your-key>
+```
 
-- **Part 2 – Data Generation and Experimental Evaluation**  
-  - Generate synthetic datasets using LLMs with different parameters  
-  - Validate dataset properties using statistics and visualization  
-  - Evaluate using SPMF algorithms: number of patterns, runtime, scalability  
+All commands below assume `projet-ml/` as the working directory and are
+invoked via `uv run` (which uses the synced venv automatically).
 
-- **Part 3 – Dataset Repository and Documentation**  
-  - Organize datasets in a clear repository structure  
-  - Include README, metadata, and regeneration scripts for reproducibility  
+### 2. Generate a dataset
 
+```bash
+# FIM baseline → datasets/fim/<name>/
+uv run python generator/generate.py --config generator/config_fim.json --mode fim
 
----
+# HUIM baseline → datasets/huim/<name>/
+uv run python generator/generate.py --config generator/config_huim.json --mode huim
+```
 
-## Notes
+Each run writes `<name>.dat` (SPMF format), `<name>_groundtruth.json` (planted
+patterns, measured stats, config snapshot), and `<name>_catalog.json` (item-id
+→ name map). Override the output directory with `--output-dir`.
 
-- Each group should work collaboratively and document their steps carefully.  
-- The repository should allow instructors or other students to **reproduce the results easily**.  
-- Remember to include: code, slides, datasets (if applicable), and reports.  
+### 3. Run OFAT sweeps
+
+```bash
+# FIM: 6 dimensions (density, size, avg_length, noise, vocab, patterns)
+#   × 2 algorithms (FPGrowth_itemsets, Eclat) → results/tables/fim_metrics.csv
+uv run python experiments/run_experiments.py --mode fim --overwrite
+
+# HUIM: 4 dimensions (delta, decouple_ratio, profit_dist, qmax)
+#   × 2 algorithms (HUI-Miner, FHM) → results/tables/huim_metrics.csv
+uv run python experiments/run_experiments.py --mode huim --overwrite
+```
+
+Sweeps reuse or regenerate datasets under `datasets/fim/` and `datasets/huim/`
+and append metrics (runtime, `num_mined`, `recall`, `hui_recall`,
+decoupling cells) to the CSVs.
+
+### 4. Plot OFAT trend curves
+
+```bash
+uv run python experiments/plot_results.py  # writes results/figures/*.png
+```
+
+Produces `fim_ofat_<dim>.png` and `huim_ofat_<dim>.png` under
+`results/figures/` (one subplot per metric: mined count, recall, runtime).
+
+### 5. Validate a dataset against spec §3.3
+
+```bash
+# Full validation for one dataset (structural, power-law, reproducibility,
+# recall via SPMF, plus HUIM-only: profit 80/20, decoupling, HUI recall)
+uv run python generator/validation.py --mode fim  --dataset datasets/fim/<name>
+uv run python generator/validation.py --mode huim --dataset datasets/huim/<name>
+
+# Skip the 5-run reproducibility check (faster)
+uv run python generator/validation.py --mode fim --dataset datasets/fim/<name> --skip-repro
+
+# Cross-sweep relative-error table
+uv run python generator/validation.py --mode fim  --structural-table
+uv run python generator/validation.py --mode huim --structural-table
+```
+
+Per-dataset diagnostic PNGs (`item_support_distribution.png`,
+`length_distribution.png`, `theta_sweep.png`, and for HUIM
+`profit_distribution.png`) are written **inside** the validated dataset's
+directory — not `results/figures/`.
+
+### 6. End-to-end
+
+```bash
+cd projet-ml && export GEMINI_API_KEY=<your-key> && uv sync \
+  && uv run python generator/generate.py --config generator/config_fim.json  --mode fim  \
+  && uv run python generator/generate.py --config generator/config_huim.json --mode huim \
+  && uv run python experiments/run_experiments.py --mode fim  --overwrite \
+  && uv run python experiments/run_experiments.py --mode huim --overwrite \
+  && uv run python experiments/plot_results.py
+```
+
+Artifacts:
+- `projet-ml/results/tables/{fim,huim}_metrics.csv` — OFAT metrics
+- `projet-ml/results/figures/*.png` — OFAT trend curves (from `plot_results.py`)
+- `projet-ml/datasets/<mode>/<name>/*.png` — per-dataset validation plots (from `validation.py`)
+
+## Layout
+
+```
+projet-ml/
+├── generator/          # generate.py, statistical_engine.py, llm_catalog.py,
+│                       # validation.py, config_*.json
+├── experiments/        # run_experiments.py, plot_results.py, collect_metrics.py
+├── datasets/           # <mode>/<name>/<name>.dat + ground truth + catalog
+├── results/            # tables/*.csv, figures/*.png
+├── spmf/spmf.jar       # SPMF miner jar (FPGrowth, Eclat, HUI-Miner, FHM)
+└── pyproject.toml
+```
