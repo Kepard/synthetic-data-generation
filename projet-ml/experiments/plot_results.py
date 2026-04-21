@@ -141,6 +141,9 @@ def _plot_dim(
         ax.tick_params(labelsize=7)
         ax.legend(fontsize=7)
         ax.grid(True, alpha=0.25)
+        if not is_cat:
+            # Avoid matplotlib's "×10⁻²" header on small-range axes like ρ ∈ [0.005, 0.04].
+            ax.ticklabel_format(axis="x", style="plain", useOffset=False)
 
         # Use log scale for mined-count axes when range spans > 2 orders of magnitude
         all_y    = [float(r.get(col_name, 0) or 0)

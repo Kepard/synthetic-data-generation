@@ -80,8 +80,12 @@ FIM_SWEEPS = [
         "dim": "density",
         # Density values are translated to avg_length = density * num_items at runtime
         # (spec §3.1.1). The patch target is still avg_length.
+        #
+        # Baseline ρ = avg_length / num_items = 5 / 300 ≈ 0.017, so the sweep
+        # brackets the baseline. Upper bound kept at 0.04 (avg_length = 12):
+        # past ρ ≈ 0.05 on |I|=300, FPGrowth at θ=10% explodes (multi-GB output).
         "param": "avg_length",
-        "values": [0.01, 0.05, 0.10, 0.15],
+        "values": [0.005, 0.010, 0.020, 0.040],
         "value_is_density": True,
         "algorithms": ["FPGrowth_itemsets", "Eclat"],
     },
