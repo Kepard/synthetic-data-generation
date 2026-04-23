@@ -87,43 +87,41 @@ FIM_SWEEPS = [
         "param": "avg_length",
         "values": [0.005, 0.010, 0.020, 0.040],
         "value_is_density": True,
-        "algorithms": ["FPGrowth_itemsets", "Eclat"],
+        "algorithms": ["FPGrowth_itemsets", "Eclat", "Apriori"],
     },
     {
         "dim": "size",
         "param": "num_transactions",
         # Brackets the baseline (10 000) without pushing into multi-minute runs.
         "values": [500, 2000, 5000, 10000],
-        "algorithms": ["FPGrowth_itemsets"],
+        "algorithms": ["FPGrowth_itemsets", "Eclat", "Apriori"],
     },
     {
         "dim": "avg_length",
         "param": "avg_length",
         # Includes the baseline ℓ̄=10.
         "values": [3, 5, 8, 10, 15],
-        "algorithms": ["FPGrowth_itemsets", "Eclat"],
+        "algorithms": ["FPGrowth_itemsets", "Eclat", "Apriori"],
     },
     {
         "dim": "noise",
         "param": "noise_ratio",
         # Includes the baseline noise=0.3.
         "values": [0.0, 0.1, 0.3, 0.5],
-        "algorithms": ["FPGrowth_itemsets"],
+        "algorithms": ["FPGrowth_itemsets", "Eclat", "Apriori"],
     },
     {
         "dim": "vocab",
         "param": "num_items",
-        # PDF suggests up to 5 000 items; capped at 200 for laptop safety
-        # (density=0.08 → avg_length=16 at |I|=200, still tractable at θ=0.10).
-        # Apriori is too slow at n=1 000; FPGrowth scales comfortably to |I|=200.
+        # Capped at 200 for laptop safety (Apriori struggles past |I|≈1000 at θ=10%).
         "values": [20, 50, 100, 200],
-        "algorithms": ["FPGrowth_itemsets"],
+        "algorithms": ["FPGrowth_itemsets", "Eclat", "Apriori"],
     },
     {
         "dim": "patterns",
         "param": "num_planted_patterns",
         "values": [3, 5, 10, 20],
-        "algorithms": ["FPGrowth_itemsets"],
+        "algorithms": ["FPGrowth_itemsets", "Eclat", "Apriori"],
     },
 ]
 

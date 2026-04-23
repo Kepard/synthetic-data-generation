@@ -19,6 +19,7 @@ from pathlib import Path
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+from matplotlib.ticker import FuncFormatter
 
 ROOT        = Path(__file__).resolve().parent.parent
 FIGURES_DIR = ROOT / "results" / "figures"
@@ -63,8 +64,10 @@ def _parse_x(remainder: str, dtype: type):
             return dtype(float(remainder[:-3]) / 100)
         except ValueError:
             pass
-    # Try plain conversion first, then underscore→dot for floats like "0_01"
-    for candidate in (remainder, remainder.replace("_", ".")):
+    # Underscore encodes a decimal point in dataset names (e.g. "0_005" → 0.005).
+    # Must try the replacement FIRST — Python's float() treats "0_005" as the literal
+    # numeric 5.0 (underscores are valid digit separators in numeric literals).
+    for candidate in (remainder.replace("_", "."), remainder):
         try:
             return dtype(float(candidate)) if dtype is not str else candidate
         except ValueError:
@@ -142,8 +145,9 @@ def _plot_dim(
         ax.legend(fontsize=7)
         ax.grid(True, alpha=0.25)
         if not is_cat:
-            # Avoid matplotlib's "×10⁻²" header on small-range axes like ρ ∈ [0.005, 0.04].
-            ax.ticklabel_format(axis="x", style="plain", useOffset=False)
+            # Render axis labels as plain decimals, not "×10⁻²" scale factor.
+            # FuncFormatter is the only approach that actually suppresses it on small-range axes.
+            ax.xaxis.set_major_formatter(FuncFormatter(lambda x, _: f"{x:g}"))
 
         # Use log scale for mined-count axes when range spans > 2 orders of magnitude
         all_y    = [float(r.get(col_name, 0) or 0)
