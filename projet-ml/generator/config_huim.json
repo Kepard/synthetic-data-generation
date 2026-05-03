@@ -1,6 +1,7 @@
 {
   "context": "Simulate an e-commerce store where transactions are customer orders. Items are products with varying unit profits: luxury electronics and specialty items carry high margins but sell rarely, while everyday consumables have low margins but appear in most baskets.",
-  "gemini_model": "gemini-3-flash-preview",
+  "llm_base_url": "https://generativelanguage.googleapis.com/v1beta/openai/",
+  "llm_model": "gemini-3-flash-preview",
 
   "num_transactions": 10000,
   "num_items": 100,

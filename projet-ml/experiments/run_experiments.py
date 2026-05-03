@@ -12,7 +12,7 @@ Usage (from projet-ml/):
     python experiments/run_experiments.py --mode fim --overwrite   # clear CSV first
 
 Environment:
-    GEMINI_API_KEY  required for the Gemini catalog call
+    LLM_API_KEY, OPENAI_API_KEY, or GEMINI_API_KEY  required for catalog (OpenAI-compatible API)
 """
 
 from __future__ import annotations
@@ -327,7 +327,8 @@ def run_fim(overwrite: bool) -> None:
         context=base_cfg["context"],
         num_items=max_items,
         ground_truth_patterns=[],
-        model_name=base_cfg.get("gemini_model"),
+        base_url=base_cfg.get("llm_base_url"),
+        model_name=base_cfg.get("llm_model"),
     )
     catalog_json = {str(k): v for k, v in sorted(catalog.items())}
 
@@ -415,7 +416,8 @@ def run_huim(overwrite: bool) -> None:
         context=base_cfg["context"],
         num_items=base_cfg["num_items"],
         ground_truth_patterns=[],
-        model_name=base_cfg.get("gemini_model"),
+        base_url=base_cfg.get("llm_base_url"),
+        model_name=base_cfg.get("llm_model"),
     )
     catalog_json = {str(k): v for k, v in sorted(catalog.items())}
 

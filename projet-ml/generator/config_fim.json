@@ -1,6 +1,7 @@
 {
   "context": "Simulate YouTube user watch sessions where each transaction represents the set of video categories watched in one sitting. Items are video categories, not individual videos. Co-occurrence patterns reflect real recommendation algorithm behavior.",
-  "gemini_model": "gemini-3-flash-preview",
+  "llm_base_url": "https://generativelanguage.googleapis.com/v1beta/openai/",
+  "llm_model": "gemini-3-flash-preview",
 
   "num_transactions": 10000,
   "num_items": 300,

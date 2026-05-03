@@ -1,6 +1,7 @@
 {
   "context": "Simulate customer purchases in a large French supermarket chain. Customers include families buying weekly groceries, students buying convenience food, and professionals buying lunch items. Group purchases create strong item co-occurrences (e.g. pasta + tomato sauce, beer + chips).",
-  "gemini_model": "gemini-3-flash-preview",
+  "llm_base_url": "https://generativelanguage.googleapis.com/v1beta/openai/",
+  "llm_model": "gemini-3-flash-preview",
 
   "num_transactions": 1000,
   "num_items": 100,

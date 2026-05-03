@@ -18,7 +18,8 @@ Usage
 
 Environment
 -----------
-    GEMINI_API_KEY  Required
+    LLM_API_KEY, OPENAI_API_KEY, or GEMINI_API_KEY  Required for catalog step
+    (OpenAI-compatible providers; first non-empty wins).
 
 Output (inside output_dir/)
 -----------
@@ -39,7 +40,7 @@ import argparse
 import json
 import logging
 from pathlib import Path
-from llm_catalog import generate_catalog
+from llm_catalog import DEFAULT_LLM_BASE_URL, generate_catalog
 from statistical_engine import FIMGenerator, HUIMGenerator
 
 
@@ -183,13 +184,23 @@ def main() -> None:
         "context",
         "A generic transactional dataset for pattern mining research.",
     )
-    model_name = config.get("gemini_model")
+    model_name = config.get("llm_model")
+    if not model_name:
+        raise ValueError(
+            "Config must set llm_model for catalog generation."
+        )
+    base_url = config.get("llm_base_url") or DEFAULT_LLM_BASE_URL
 
-    logger.info("Requesting item catalog from Gemini (%s) …", model_name)
+    logger.info(
+        "Requesting item catalog from LLM (model=%s, base_url=%s) …",
+        model_name,
+        base_url,
+    )
     catalog, affinity = generate_catalog(
         context=context,
         num_items=config["num_items"],
         ground_truth_patterns=[],
+        base_url=base_url,
         model_name=model_name,
     )
 

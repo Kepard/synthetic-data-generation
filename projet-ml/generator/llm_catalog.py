@@ -1,5 +1,5 @@
 """
-llm_catalog.py — Gemini-powered semantic catalog generation.
+llm_catalog.py — Semantic catalog generation via any OpenAI-compatible HTTP API.
 
 Responsibilities (LLM scope, strictly limited):
   - Generate a named item catalog: {item_id (int) -> item_name (str)}
@@ -16,12 +16,27 @@ import os
 import time
 from typing import Dict, List, Tuple
 
-from google import genai
+from openai import APIConnectionError, APIStatusError, OpenAI, RateLimitError
 
 logger = logging.getLogger(__name__)
 
 AffinityMatrix = Dict[int, Dict[int, float]]
 Catalog = Dict[int, str]
+
+# Default when config omits llm_base_url (Google Gemini OpenAI-compatible endpoint).
+DEFAULT_LLM_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai/"
+
+
+def resolve_llm_api_key() -> str:
+    """API key for OpenAI-compatible servers (Gemini compat, OpenAI, proxies, etc.)."""
+    for key in ("LLM_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY"):
+        val = os.environ.get(key)
+        if val:
+            return val
+    raise EnvironmentError(
+        "Set one of: LLM_API_KEY, OPENAI_API_KEY, or GEMINI_API_KEY "
+        "(OpenAI-compatible providers)."
+    )
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -103,28 +118,37 @@ Rules for "affinities":
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Gemini API call with retry
+# OpenAI-compatible Chat Completions with retry
 # ─────────────────────────────────────────────────────────────────────────────
 
-def _call_gemini(prompt: str, model_name: str, max_retries: int = 3) -> str:
-    """Call Gemini and return raw response text. Retries with exponential backoff."""
-    api_key = os.environ.get("GEMINI_API_KEY")
-    if not api_key:
-        raise EnvironmentError(
-            "GEMINI_API_KEY environment variable is not set."
-        )
-
-    client = genai.Client(api_key=api_key)
+def _call_chat_completions(
+    prompt: str,
+    *,
+    base_url: str,
+    model_name: str,
+    max_retries: int = 3,
+) -> str:
+    api_key = resolve_llm_api_key()
+    client = OpenAI(api_key=api_key, base_url=base_url.rstrip("/"))
 
     for attempt in range(1, max_retries + 1):
         try:
-            logger.info("Gemini API call (attempt %d/%d, model=%s) …", attempt, max_retries, model_name)
-            response = client.models.generate_content(
-                model=model_name,
-                contents=prompt,
+            logger.info(
+                "LLM chat completion (attempt %d/%d, model=%s, base=%s) …",
+                attempt,
+                max_retries,
+                model_name,
+                base_url,
             )
-            return response.text
-        except Exception as exc:
+            response = client.chat.completions.create(
+                model=model_name,
+                messages=[{"role": "user", "content": prompt}],
+            )
+            choice = response.choices[0].message.content
+            if choice is None or not str(choice).strip():
+                raise RuntimeError("LLM returned empty message content.")
+            return str(choice)
+        except (APIConnectionError, APIStatusError, RateLimitError) as exc:
             logger.warning("Attempt %d failed: %s", attempt, exc)
             if attempt < max_retries:
                 wait = 2 ** attempt
@@ -132,7 +156,7 @@ def _call_gemini(prompt: str, model_name: str, max_retries: int = 3) -> str:
                 time.sleep(wait)
             else:
                 raise RuntimeError(
-                    f"Gemini API failed after {max_retries} attempts."
+                    f"LLM API failed after {max_retries} attempts."
                 ) from exc
 
 
@@ -156,7 +180,7 @@ def _parse_response(
     raw: str, num_items: int
 ) -> Tuple[Catalog, AffinityMatrix]:
     """
-    Parse Gemini JSON into:
+    Parse JSON into:
       catalog  : {item_id (int) -> name}
       affinity : {item_id -> {neighbor_id -> weight}}  — sparse, symmetric
     """
@@ -166,7 +190,7 @@ def _parse_response(
         data = json.loads(text)
     except json.JSONDecodeError as exc:
         raise ValueError(
-            f"Gemini response is not valid JSON.\nFirst 500 chars:\n{raw[:500]}"
+            f"LLM response is not valid JSON.\nFirst 500 chars:\n{raw[:500]}"
         ) from exc
 
     # ── Catalog ──────────────────────────────────────────────────────────────
@@ -227,10 +251,13 @@ def generate_catalog(
     context: str,
     num_items: int,
     ground_truth_patterns: List[Dict],
-    model_name: str = "gemini-3-flash-preview",
+    *,
+    base_url: str | None = None,
+    model_name: str | None = None,
 ) -> Tuple[Catalog, AffinityMatrix]:
     """
-    Generate a named item catalog and co-occurrence affinity matrix via Gemini.
+    Generate a named item catalog and co-occurrence affinity matrix via an
+    OpenAI-compatible Chat Completions API.
 
     Parameters
     ----------
@@ -240,18 +267,27 @@ def generate_catalog(
         Number of distinct items. IDs will be 1..num_items.
     ground_truth_patterns : list[dict]
         Pattern configs from config["ground_truth"] — used only for semantic hints.
-    model_name : str
-        Gemini model identifier (set in config["gemini_model"]).
+    base_url : str, optional
+        Root URL for the OpenAI-compatible API (e.g. config \"llm_base_url\").
+        If omitted, uses DEFAULT_LLM_BASE_URL (Gemini OpenAI-compat endpoint).
+    model_name : str, optional
+        Model id for the provider (e.g. config \"llm_model\").
 
     Returns
     -------
     catalog : dict[int, str]
     affinity : dict[int, dict[int, float]]   sparse, symmetric
     """
-    prompt = _build_prompt(context, num_items, ground_truth_patterns)
-    logger.debug("Prompt sent to Gemini:\n%s", prompt)
+    resolved_base = (base_url or "").strip() or DEFAULT_LLM_BASE_URL
+    if not model_name:
+        raise ValueError("model_name is required (e.g. config \"llm_model\").")
 
-    raw = _call_gemini(prompt, model_name)
-    logger.debug("Raw Gemini response (first 800 chars):\n%s", raw[:800])
+    prompt = _build_prompt(context, num_items, ground_truth_patterns)
+    logger.debug("Prompt sent to LLM:\n%s", prompt)
+
+    raw = _call_chat_completions(
+        prompt, base_url=resolved_base, model_name=model_name
+    )
+    logger.debug("Raw LLM response (first 800 chars):\n%s", raw[:800])
 
     return _parse_response(raw, num_items)
