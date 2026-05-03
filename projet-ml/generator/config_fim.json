@@ -11,15 +11,15 @@
 
   "num_planted_patterns": 10,
   "pattern_size_range": [2, 5],
-  "support_range": [0.10, 0.25],
+  "support_range": [0.05, 0.1],
   "overlap": 0.1,
 
   "noise_ratio": 0.3,
 
   "output_format": "spmf",
-  "output_dir": "../datasets/fim/youtube_1k",
+  "output_dir": "datasets/fim/youtube_1k",
 
-  "fim_theta": 0.10,
+  "fim_theta": 0.1,
 
   "seed": 42
 }

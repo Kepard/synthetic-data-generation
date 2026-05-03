@@ -1,5 +1,5 @@
 """
-statistical_engine.py — Declarative, mathematically precise FIM dataset generator.
+statistical_engine.py — Declarative, mathematically precise FIM and HUIM dataset generator.
 
 No LLM calls. All distributions, sampling, and planting are exact.
 
@@ -47,6 +47,12 @@ def _lognormal_mu(mean: float, sigma: float) -> float:
     return math.log(max(mean, 1e-9)) - 0.5 * sigma ** 2
 
 
+def _require_keys(mapping: Dict, *keys: str) -> None:
+    for k in keys:
+        if k not in mapping:
+            raise ValueError(f"Missing required config key: {k!r}")
+
+
 # ─────────────────────────────────────────────────────────────────────────────
 # FIMGenerator
 # ─────────────────────────────────────────────────────────────────────────────
@@ -83,7 +89,8 @@ class FIMGenerator:
 
         self.n: int = config["num_transactions"]
         self.m: int = config["num_items"]
-        self.noise_ratio: float = float(config.get("noise_ratio", 0.0))
+        _require_keys(self.config, "noise_ratio")
+        self.noise_ratio: float = float(self.config["noise_ratio"])
 
         self.avg_length: float = self._resolve_avg_length()
         self.ground_truth_cfg: List[Dict] = self._generate_ground_truth_patterns()
@@ -95,8 +102,7 @@ class FIMGenerator:
         Read avg_length from config. Density is derived via avg_length / num_items
         (spec §3.1.1), so density is never a config input.
         """
-        if "avg_length" not in self.config:
-            raise ValueError("Config must specify 'avg_length'.")
+        _require_keys(self.config, "avg_length")
         return float(np.clip(self.config["avg_length"], 1.0, self.m))
 
     def _generate_ground_truth_patterns(self) -> List[Dict]:
@@ -106,45 +112,36 @@ class FIMGenerator:
         Config fields
         -------------
         num_planted_patterns : int
-            Number of patterns to generate (P).
-        pattern_size_range : [int, int], optional
-            Min/max items per pattern. Default: [2, min(5, avg_length)].
-        support_range : [float, float], optional
-            Min/max target support. Default: [0.05, 0.30].
-        overlap : float, optional
-            Fraction of items reused from the shared pool across patterns
-            (0.0 = fully disjoint, 1.0 = maximum overlap). Default: 0.0.
-
-        Constraints respected
-        ---------------------
-        - Item IDs in [1, m].
-        - Pattern size ≤ floor(avg_length) so patterns don't dominate transactions.
-        - Total distinct pattern items ≤ m (cannot plant more items than exist).
-        - Each pattern's target support ≤ (1 - noise_ratio) since noise
-          transactions never receive planted patterns.
+            Number of patterns to generate (P). If P <= 0, returns [].
+        pattern_size_range : [int, int]
+            Required when P > 0. Min/max inclusive pattern sizes (items per pattern).
+        support_range : [float, float]
+            Required when P > 0. Min/max target support (fraction of n).
+        overlap : float
+            Required when P > 0. Fraction of each pattern's size drawn from the
+            shared pool. (0.0 = fully disjoint, 1.0 = maximum overlap).
         """
-        p_count = int(self.config.get("num_planted_patterns", 0))
+        _require_keys(self.config, "num_planted_patterns")
+        p_count = int(self.config["num_planted_patterns"])
         if p_count <= 0:
             return []
 
-        max_pattern_size = max(2, int(self.avg_length))
-        default_size_range = [2, min(5, max_pattern_size)]
-        size_range = self.config.get("pattern_size_range", default_size_range)
-        size_lo = max(2, int(size_range[0]))
-        size_hi = min(int(size_range[1]), max_pattern_size)
-        if size_lo > size_hi:
-            size_lo = size_hi
+        _require_keys(
+            self.config,
+            "pattern_size_range",
+            "support_range",
+            "overlap",
+        )
 
-        max_support = round(1.0 - self.noise_ratio, 2)
-        default_support_range = [0.05, min(0.30, max_support)]
-        support_range = self.config.get("support_range", default_support_range)
-        sup_lo = max(0.01, float(support_range[0]))
-        sup_hi = min(float(support_range[1]), max_support)
-        if sup_lo > sup_hi:
-            sup_lo = sup_hi
+        sr = self.config["pattern_size_range"]
+        size_lo = int(sr[0])
+        size_hi = int(sr[1])
 
-        overlap = float(self.config.get("overlap", 0.0))
-        overlap = max(0.0, min(1.0, overlap))
+        support_range = self.config["support_range"]
+        sup_lo = float(support_range[0])
+        sup_hi = float(support_range[1])
+
+        overlap = float(self.config["overlap"])
 
         # ── Capacity budget ─────────────────────────────────────────────────
         # Reserve at most 50% of total transaction capacity for planted patterns
@@ -261,8 +258,7 @@ class FIMGenerator:
         )
 
         # Step 1: power-law item weights
-        if "power_law_alpha" not in self.config:
-            raise ValueError("Config must specify 'power_law_alpha'.")
+        _require_keys(self.config, "power_law_alpha")
         alpha = float(self.config["power_law_alpha"])
         item_weights = self._generate_power_law_weights(alpha)
 
@@ -320,8 +316,7 @@ class FIMGenerator:
         Log-normal is intrinsically right-skewed for any sigma > 0.
         sigma=0.6 yields skewness ≈ 2.0, consistent with real retail datasets.
         """
-        if "length_sigma" not in self.config:
-            raise ValueError("Config must specify 'length_sigma'.")
+        _require_keys(self.config, "length_sigma")
         sigma = float(self.config["length_sigma"])
         mu = _lognormal_mu(self.avg_length, sigma)
         raw = self.rng.lognormal(mu, sigma, self.n)
@@ -504,7 +499,7 @@ class FIMGenerator:
                 "num_items": self.m,
                 "avg_transaction_length": round(float(np.mean(lengths)), 4),
                 "density": round(density, 6),
-                "power_law_alpha": self.config.get("power_law_alpha", 2.0),
+                "power_law_alpha": float(self.config["power_law_alpha"]),
                 "noise_ratio": self.noise_ratio,
             },
         }
@@ -557,13 +552,14 @@ class HUIMGenerator(FIMGenerator):
     - Planted patterns partitioned into frequent-HUIs and rare-HUIs via decouple_ratio.
     - SPMF HUI-Miner output: 'items:TU:IU1 IU2 ...' (IU values pre-multiplied by p(i)).
 
-    Config fields (under "huim" sub-key)
-    -------------------------------------
+    Config fields (under "huim" sub-key; all required)
+    --------------------------------------------------
     profit_distribution  : "power_law" | "uniform"
+    profit_power_law_exponent : float
     profit_range         : [lo, hi]
     quantity_distribution: "uniform" | "geometric"
     quantity_range       : [lo, hi]
-    min_utility_threshold: float   (delta — minimum utility for a HUI)
+    min_utility_threshold: float   (delta — use 0 for auto-calibration)
     decouple_ratio       : float   (fraction of planted HUIs that are rare, ∈ [0, 1])
     support_threshold    : float   (theta — support boundary for decoupling table)
     """
@@ -574,19 +570,30 @@ class HUIMGenerator(FIMGenerator):
         catalog: Catalog,
         affinity: AffinityMatrix,
     ) -> None:
-        huim_cfg = config.get("huim", {})
-        pr = huim_cfg.get("profit_range", [1, 100])
-        qr = huim_cfg.get("quantity_range", [1, 5])
-        self._profit_range: Tuple[int, int] = (int(pr[0]), int(pr[1]))
-        self._profit_dist: str = huim_cfg.get("profit_distribution", "power_law")
-        self._qty_range: Tuple[int, int] = (int(qr[0]), int(qr[1]))
-        # 0 means "auto-calibrate" — see _calibrate_delta().
-        self._delta: float = float(huim_cfg.get("min_utility_threshold", 0))
-        self._decouple_ratio: float = float(huim_cfg.get("decouple_ratio", 0.0))
-        self._theta: float = float(huim_cfg.get("support_threshold", 0.10))
-        if "profit_power_law_exponent" not in huim_cfg:
-            raise ValueError("HUIM config must specify 'profit_power_law_exponent'.")
-        self._profit_pl_exp: float = float(huim_cfg["profit_power_law_exponent"])
+        _require_keys(config, "huim")
+        huim_cfg = config["huim"]
+        _require_keys(
+            huim_cfg,
+            "profit_distribution",
+            "profit_power_law_exponent",
+            "profit_range",
+            "quantity_distribution",
+            "quantity_range",
+            "min_utility_threshold",
+            "decouple_ratio",
+            "support_threshold",
+        )
+
+        pr = huim_cfg["profit_range"]
+        qr = huim_cfg["quantity_range"]
+        self._profit_range = (int(pr[0]), int(pr[1]))
+        self._qty_range = (int(qr[0]), int(qr[1]))
+        self._profit_dist: str = str(huim_cfg["profit_distribution"])
+        self._qty_dist: str = str(huim_cfg["quantity_distribution"])
+        self._delta = float(huim_cfg["min_utility_threshold"])
+        self._decouple_ratio = float(huim_cfg["decouple_ratio"])
+        self._theta = float(huim_cfg["support_threshold"])
+        self._profit_pl_exp = float(huim_cfg["profit_power_law_exponent"])
 
         # Build profit table before super().__init__() so it is available when
         # _generate_ground_truth_patterns() is called from within super().__init__().

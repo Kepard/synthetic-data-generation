@@ -11,7 +11,7 @@
 
   "num_planted_patterns": 10,
   "pattern_size_range": [2, 5],
-  "support_range": [0.05, 0.20],
+  "support_range": [0.05, 0.2],
   "overlap": 0.2,
 
   "noise_ratio": 0.3,
@@ -23,11 +23,11 @@
     "quantity_distribution": "uniform",
     "quantity_range": [1, 5],
     "min_utility_threshold": 0,
-    "decouple_ratio": 0.30,
-    "support_threshold": 0.10
+    "decouple_ratio": 0.3,
+    "support_threshold": 0.1
   },
 
-  "output_dir": "../datasets/huim/ecommerce_1k",
+  "output_dir": "datasets/huim/ecommerce_1k",
 
   "seed": 42
 }
