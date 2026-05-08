@@ -1,0 +1,40 @@
+{
+  "spmf_max_output_mb": 50,
+  "dimensions": [
+    {
+      "enabled": true,
+      "dim": "delta",
+      "param": "huim.min_utility_threshold",
+      "values": [0.8, 1.0, 1.2, 1.5, 2.0],
+      "algorithms": ["HUI-Miner", "FHM"],
+      "share_dataset": true
+    },
+    {
+      "enabled": true,
+      "dim": "decouple_ratio",
+      "param": "huim.decouple_ratio",
+      "values": [0.1, 0.3, 0.5],
+      "algorithms": ["HUI-Miner", "FHM"],
+      "base_patches": {"huim.min_utility_threshold": 0},
+      "delta_multiplier": 2.0
+    },
+    {
+      "enabled": true,
+      "dim": "profit_dist",
+      "param": "huim.profit_distribution",
+      "values": ["uniform", "power_law"],
+      "algorithms": ["HUI-Miner", "FHM"],
+      "base_patches": {"huim.min_utility_threshold": 0},
+      "delta_multiplier": 2.0
+    },
+    {
+      "enabled": true,
+      "dim": "qmax",
+      "param": "huim.quantity_range",
+      "values": [[1, 2], [1, 5], [1, 10], [1, 20]],
+      "algorithms": ["HUI-Miner", "FHM"],
+      "base_patches": {"huim.min_utility_threshold": 0},
+      "delta_multiplier": 2.5
+    }
+  ]
+}

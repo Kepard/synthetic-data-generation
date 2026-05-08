@@ -1,0 +1,48 @@
+{
+  "spmf_max_output_mb": 50,
+  "dimensions": [
+    {
+      "enabled": true,
+      "dim": "density",
+      "param": "avg_length",
+      "values": [0.005, 0.01, 0.02, 0.04],
+      "value_is_density": true,
+      "algorithms": ["FPGrowth_itemsets", "Eclat", "Apriori"]
+    },
+    {
+      "enabled": true,
+      "dim": "size",
+      "param": "num_transactions",
+      "values": [500, 2000, 5000, 10000],
+      "algorithms": ["FPGrowth_itemsets", "Eclat", "Apriori"]
+    },
+    {
+      "enabled": true,
+      "dim": "avg_length",
+      "param": "avg_length",
+      "values": [3, 5, 8, 10, 15],
+      "algorithms": ["FPGrowth_itemsets", "Eclat", "Apriori"]
+    },
+    {
+      "enabled": true,
+      "dim": "noise",
+      "param": "noise_ratio",
+      "values": [0.0, 0.1, 0.3, 0.5],
+      "algorithms": ["FPGrowth_itemsets", "Eclat", "Apriori"]
+    },
+    {
+      "enabled": true,
+      "dim": "vocab",
+      "param": "num_items",
+      "values": [20, 50, 100, 200],
+      "algorithms": ["FPGrowth_itemsets", "Eclat", "Apriori"]
+    },
+    {
+      "enabled": true,
+      "dim": "patterns",
+      "param": "num_planted_patterns",
+      "values": [3, 5, 10, 20],
+      "algorithms": ["FPGrowth_itemsets", "Eclat", "Apriori"]
+    }
+  ]
+}

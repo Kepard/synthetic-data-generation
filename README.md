@@ -33,6 +33,29 @@ can point `llm_base_url` / `llm_model` at any compatible provider.
 
 ---
 
+### Frontend (Gradio Web UI)
+
+A browser-based interface is available for all the steps above. It uses
+[Gradio](https://www.gradio.app/).
+
+```bash
+cd projet-ml
+uv sync
+uv run gradio app.py          # opens at http://localhost:7860
+```
+
+The UI has four tabs:
+
+| Tab | Description |
+|-----|-------------|
+| **Generate** | Configure and run dataset generation via sliders and text fields. Persists config changes to `config_*.json`. |
+| **Datasets** | Browse generated datasets, preview decoded transactions, and inspect individual files (`.dat`, `.json`). |
+| **Validation** | Run structural, distributional, and recall checks. Displays a pass/fail summary and interactive diagnostic Plotly charts (support, length distribution, profit distribution, and theta sweep). |
+| **Experiments** | Select a generated dataset, edit `ofat_config.json`, run OFAT, and view dataset-local Plotly charts + CSV metrics. |
+
+---
+
+
 ## Reproduction
 
 ### 1. Prerequisites
@@ -77,74 +100,63 @@ Gemini’s OpenAI-compatible URL (see default configs).
 ### 3. Run OFAT sweeps
 
 ```bash
-# FIM: 6 dimensions (density, size, avg_length, noise, vocab, patterns)
-#   × 2 algorithms (FPGrowth_itemsets, Eclat) → results/tables/fim_metrics.csv
-uv run python experiments/run_experiments.py --mode fim --overwrite
+# First create or edit the dataset-local OFAT config from the Gradio
+# Experiments tab, or copy one of:
+#   experiments/ofat_fim_default.json
+#   experiments/ofat_huim_default.json
 
-# HUIM: 4 dimensions (delta, decouple_ratio, profit_dist, qmax)
-#   × 2 algorithms (HUI-Miner, FHM) → results/tables/huim_metrics.csv
-uv run python experiments/run_experiments.py --mode huim --overwrite
+uv run python experiments/run_experiments.py \
+  --dataset datasets/fim/<name> \
+  --config datasets/fim/<name>/ofat_config.json \
+  --overwrite
 ```
 
-Sweeps reuse or regenerate datasets under `datasets/fim/` and `datasets/huim/`
-and append metrics (runtime, `num_mined`, `recall`, `hui_recall`,
-decoupling cells) to the CSVs.
+OFAT is dataset-scoped. It requires the selected dataset folder to already
+exist and to contain its generated `*_groundtruth.json` with `config_snapshot`,
+`catalog`, and `affinity`. If not, regenerate that dataset first. Outputs are
+written under `datasets/<mode>/<name>/ofat/`, including `<mode>_metrics.csv`
+and generated sweep-point datasets.
 
-### 4. Plot OFAT trend curves
-
-```bash
-uv run python experiments/plot_results.py  # writes results/figures/*.png
-```
-
-Produces `fim_ofat_<dim>.png` and `huim_ofat_<dim>.png` under
-`results/figures/` (one subplot per metric: mined count, recall, runtime).
-
-### 5. Validate a dataset against spec §3.3
+### 4. Validate a dataset against spec §3.3
 
 ```bash
 # Full validation for one dataset (structural, power-law, reproducibility,
-# recall via SPMF, plus HUIM-only: profit 80/20, decoupling, HUI recall)
-uv run python generator/validation.py --mode fim  --dataset datasets/fim/<name>
-uv run python generator/validation.py --mode huim --dataset datasets/huim/<name>
+# recall via SPMF, plus HUIM-only: profit 80/20, decoupling, HUI recall).
+# Mode (fim/huim) is automatically inferred from the dataset folder path!
+uv run python generator/validation.py --dataset datasets/fim/<name>
+uv run python generator/validation.py --dataset datasets/huim/<name>
 
 # Skip the 5-run reproducibility check (faster)
-uv run python generator/validation.py --mode fim --dataset datasets/fim/<name> --skip-repro
+uv run python generator/validation.py --dataset datasets/fim/<name> --skip-repro
 
-# Cross-sweep relative-error table
-uv run python generator/validation.py --mode fim  --structural-table
-uv run python generator/validation.py --mode huim --structural-table
+# You can also explicitly specify --mode if the dataset is in a non-standard location:
+uv run python generator/validation.py --mode fim --dataset path/to/<name>
 ```
 
-Per-dataset diagnostic PNGs (`item_support_distribution.png`,
-`length_distribution.png`, `theta_sweep.png`, and for HUIM
-`profit_distribution.png`) are written **inside** the validated dataset's
-directory — not `results/figures/`.
-
-### 6. End-to-end
+### 5. End-to-end
 
 ```bash
 cd projet-ml && export GEMINI_API_KEY=<your-google-ai-key> && uv sync \
   && uv run python generator/generate.py --config generator/config_fim.json  --mode fim  \
-  && uv run python generator/generate.py --config generator/config_huim.json --mode huim \
-  && uv run python experiments/run_experiments.py --mode fim  --overwrite \
-  && uv run python experiments/run_experiments.py --mode huim --overwrite \
-  && uv run python experiments/plot_results.py
+  && uv run python generator/generate.py --config generator/config_huim.json --mode huim
 ```
 
 Artifacts:
-- `projet-ml/results/tables/{fim,huim}_metrics.csv` — OFAT metrics
-- `projet-ml/results/figures/*.png` — OFAT trend curves (from `plot_results.py`)
-- `projet-ml/datasets/<mode>/<name>/*.png` — per-dataset validation plots (from `validation.py`)
+- `projet-ml/datasets/<mode>/<name>/ofat/<mode>_metrics.csv` — OFAT metrics
+- `projet-ml/datasets/<mode>/<name>/ofat/<dim_value>/` — OFAT sweep datasets
+
 
 ## Layout
 
 ```
 projet-ml/
+├── app.py              # Gradio web frontend entry point
+├── frontend/           # tab_generate, tab_datasets, tab_validation,
+│                       # tab_experiments, helpers
 ├── generator/          # generate.py, statistical_engine.py, llm_catalog.py,
 │                       # validation.py, config_*.json
-├── experiments/        # run_experiments.py, plot_results.py, collect_metrics.py
+├── experiments/        # run_experiments.py, OFAT defaults, collect_metrics.py
 ├── datasets/           # <mode>/<name>/<name>.dat + ground truth + catalog
-├── results/            # tables/*.csv, figures/*.png
 ├── spmf/spmf.jar       # SPMF miner jar (FPGrowth, Eclat, HUI-Miner, FHM)
 └── pyproject.toml
 ```

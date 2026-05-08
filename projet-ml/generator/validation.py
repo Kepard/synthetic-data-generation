@@ -20,7 +20,6 @@ Usage
     python validation.py --mode fim  --dataset <dir> --spmf-jar <path>
     python validation.py --mode fim  --structural-table         # cross-sweep table
 
-Figures are saved next to the dataset file.
 """
 
 from __future__ import annotations
@@ -34,21 +33,15 @@ import tempfile
 from pathlib import Path
 from typing import Optional
 
-import matplotlib.pyplot as plt
 import numpy as np
 from scipy.stats import linregress, skew
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from statistical_engine import FIMGenerator, HUIMGenerator  # noqa: E402
 
-TABLES_DIR      = Path(__file__).resolve().parent.parent / "results" / "tables"
-STRUCTURAL_CSV  = TABLES_DIR / "structural_errors.csv"
+TABLES_DIR      = Path(__file__).resolve().parent.parent / "datasets" / "_validation_tables"
 REPRO_CSV       = TABLES_DIR / "reproducibility.csv"
 
-STRUCTURAL_FIELDS = [
-    "mode", "dataset", "n_err_pct", "items_err_pct",
-    "avg_len_err_pct", "density_err_pct", "pass",
-]
 REPRO_FIELDS = [
     "mode", "dataset", "metric", "mean", "std", "rel_var_pct", "tolerance_pct", "pass",
 ]
@@ -140,7 +133,7 @@ def step1_structural(n: int, m: int, lengths: list[int], cfg: dict) -> dict:
 # Step 2a — Item support log-log + power-law fit (α ∈ [1.5, 3.0])
 # ─────────────────────────────────────────────────────────────────────────────
 
-def step2a_power_law(transactions: list[list[int]], n: int, out_dir: Path) -> dict:
+def step2a_power_law(transactions: list[list[int]], n: int) -> dict:
     counts: dict[int, int] = {}
     for tx in transactions:
         for it in tx:
@@ -152,19 +145,6 @@ def step2a_power_law(transactions: list[list[int]], n: int, out_dir: Path) -> di
     log_s = np.log10(supports)
     slope, intercept, *_ = linregress(log_r, log_s)
     alpha_hat = -slope
-    fit = 10 ** (intercept + slope * log_r)
-
-    fig, ax = plt.subplots(figsize=(7, 4.5))
-    ax.scatter(ranks, supports, s=10, alpha=0.5, label="Empirical")
-    ax.plot(ranks, fit, color="crimson", lw=2, label=f"α={alpha_hat:.2f}")
-    ax.set_xscale("log"); ax.set_yscale("log")
-    ax.set_xlabel("Rank"); ax.set_ylabel("Support")
-    ax.set_title("Item support distribution (log-log)")
-    ax.legend(fontsize=9)
-    plt.tight_layout()
-    plt.savefig(out_dir / "item_support_distribution.png", bbox_inches="tight", dpi=120)
-    plt.close(fig)
-
     alpha_ok = 1.5 <= alpha_hat <= 3.0
     print("\n── Step 2a — Power-law fit ──")
     print(f"  α={alpha_hat:.3f}  [{'OK' if alpha_ok else 'FAIL'}]  (spec: α ∈ [1.5, 3.0])")
@@ -177,15 +157,6 @@ def step2a_power_law(transactions: list[list[int]], n: int, out_dir: Path) -> di
 
 def step2b_skewness(lengths: list[int], out_dir: Path) -> dict:
     sk = float(skew(lengths))
-
-    fig, ax = plt.subplots(figsize=(7, 4.5))
-    ax.hist(lengths, bins=min(40, max(lengths) - min(lengths) + 1),
-            color="steelblue", edgecolor="white")
-    ax.set_xlabel("Transaction length"); ax.set_ylabel("Count")
-    ax.set_title(f"Transaction length distribution (skewness={sk:.2f})")
-    plt.tight_layout()
-    plt.savefig(out_dir / "length_distribution.png", bbox_inches="tight", dpi=120)
-    plt.close(fig)
 
     ok = sk > 1.0
     print("\n── Step 2b — Length skewness ──")
@@ -320,7 +291,7 @@ def step3_fim_recall(dat: Path, planted: list[dict], n: int, jar: Path) -> dict:
 
 def step3_theta_sweep(dat: Path, planted: list[dict], n: int,
                       jar: Path, out_dir: Path) -> None:
-    """Spec §3.3 Step 3: Plot Recall and #mined vs θ ∈ [0.01, 0.50]."""
+    """Spec §3.3 Step 3: Plot Recall and #mined vs θ ∈ [0.01, 0.50]. Saves to JSON for Plotly."""
     if not planted:
         return
     thetas = [0.01, 0.02, 0.05, 0.10, 0.15, 0.20, 0.30, 0.40, 0.50]
@@ -345,20 +316,13 @@ def step3_theta_sweep(dat: Path, planted: list[dict], n: int,
         finally:
             out.unlink(missing_ok=True)
 
-    fig, ax1 = plt.subplots(figsize=(7, 4.5))
-    ax1.plot(thetas, recalls, "o-", color="steelblue", label="Recall")
-    ax1.set_xlabel("θ (support threshold)"); ax1.set_ylabel("Recall", color="steelblue")
-    ax1.set_ylim(-0.05, 1.05)
-    for p in planted:
-        ax1.axvline(p["target_support"], color="grey", ls=":", alpha=0.3)
-    ax2 = ax1.twinx()
-    ax2.plot(thetas, counts, "s--", color="crimson", label="# mined")
-    ax2.set_ylabel("# mined itemsets", color="crimson")
-    ax2.set_yscale("log")
-    ax1.set_title("Recall & #mined vs θ (dotted lines = planted sᵢ)")
-    fig.tight_layout()
-    fig.savefig(out_dir / "theta_sweep.png", bbox_inches="tight", dpi=120)
-    plt.close(fig)
+    with open(out_dir / "theta_sweep.json", "w") as f:
+        json.dump({
+            "thetas": thetas,
+            "recalls": recalls,
+            "counts": counts,
+            "planted_supports": [p["target_support"] for p in planted]
+        }, f)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -384,17 +348,6 @@ def huim_profit_80_20(profits: dict[int, int], out_dir: Path) -> dict:
     top10_n = max(1, len(vals) // 10)
     top10 = sum(vals[:top10_n]) / total if total else 0.0
     ok = top10 > 0.60
-
-    fig, ax = plt.subplots(figsize=(7, 3.5))
-    ax.bar(range(len(vals)), vals, color="steelblue", alpha=0.8)
-    ax.axvline(top10_n, color="crimson", ls="--",
-               label=f"top 10% ({top10_n} items)")
-    ax.set_xlabel("Item rank"); ax.set_ylabel("Profit p(i)")
-    ax.set_title("External utility distribution (sorted)")
-    ax.legend()
-    plt.tight_layout()
-    plt.savefig(out_dir / "profit_distribution.png", bbox_inches="tight", dpi=120)
-    plt.close(fig)
 
     print("\n── HUIM Step 2.3 — 80/20 profit concentration ──")
     print(f"  top 10% share {top10:.1%} of total profit  "
@@ -460,7 +413,7 @@ def validate_fim(dataset: Path, jar: Optional[Path], skip_repro: bool) -> int:
     lengths = [len(tx) for tx in transactions]
 
     s1 = step1_structural(n, m, lengths, cfg)
-    s2a = step2a_power_law(transactions, n, dataset)
+    s2a = step2a_power_law(transactions, n)
     s2b = step2b_skewness(lengths, dataset)
     s2c = ({"skipped": True} if skip_repro
            else step2c_reproducibility(cfg, "fim", dataset_label=dataset.name))
@@ -485,7 +438,6 @@ def validate_fim(dataset: Path, jar: Optional[Path], skip_repro: bool) -> int:
         print(f"  Step 3  recall ≥80% : {'OK' if s3['recall_ok'] else 'FAIL'}  "
               f"({s3['recall']:.0%})")
         print(f"  Step 3  |Δsup| <.05 : {'OK' if s3['sup_ok']    else 'FAIL'}")
-    print(f"  Figures saved → {dataset}/")
     return 0
 
 
@@ -510,7 +462,7 @@ def validate_huim(dataset: Path, jar: Optional[Path], skip_repro: bool) -> int:
 
     s1 = step1_structural(n, m, lengths, cfg)
     h1 = huim_step1(records, profits)
-    s2a = step2a_power_law(fim_view, n, dataset)
+    s2a = step2a_power_law(fim_view, n)
     s2b = step2b_skewness(lengths, dataset)
     h2 = huim_profit_80_20(profits, dataset)
     s2c = ({"skipped": True} if skip_repro
@@ -537,88 +489,18 @@ def validate_huim(dataset: Path, jar: Optional[Path], skip_repro: bool) -> int:
               f"({h3['recall']:.0%})")
     print(f"  Step 3  cell B > 0   : {'OK' if h4['b_ok'] else 'FAIL'}")
     print(f"  Step 3  cell C > 0   : {'OK' if h4['c_ok'] else 'FAIL'}")
-    print(f"  Figures saved → {dataset}/")
     return 0
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Cross-sweep structural table (moved from experiments/plot_results.py)
-# ─────────────────────────────────────────────────────────────────────────────
-
-def print_structural_table(mode: str) -> int:
-    """Print relative-error table for all sweep datasets under datasets/<mode>/
-    and persist it to results/tables/structural_errors.csv (merged across modes)."""
-    datasets_dir = Path(__file__).resolve().parent.parent / "datasets" / mode
-    if not datasets_dir.exists():
-        print(f"No datasets directory at {datasets_dir}")
-        return 1
-
-    print(f"\nStructural validation — {mode.upper()}:")
-    hdr = f"  {'Dataset':<22} {'n_err%':>7} {'|I|_err%':>9} {'l̄_err%':>8} {'ρ_err%':>8}"
-    print(hdr)
-    print("  " + "-" * 58)
-
-    csv_rows: list[dict] = []
-    for d in sorted(datasets_dir.iterdir()):
-        gt_files = list(d.glob("*_groundtruth.json"))
-        if not gt_files:
-            continue
-        payload = json.load(open(gt_files[0]))
-        gt    = payload["ground_truth"]
-        stats = gt["dataset_stats"]
-        snap  = payload.get("config_snapshot", {})
-
-        n_req  = snap.get("num_transactions", stats["num_transactions"])
-        m_req  = snap.get("num_items", stats["num_items"])
-        rho_req = snap.get("density")
-        if rho_req is not None:
-            l_req = rho_req * m_req
-        elif snap.get("avg_length"):
-            l_req   = float(snap["avg_length"])
-            rho_req = l_req / m_req
-        else:
-            rho_req = stats["density"]
-            l_req   = rho_req * m_req
-
-        n_err   = abs(stats["num_transactions"] - n_req)   / max(n_req, 1)   * 100
-        m_err   = abs(stats["num_items"]        - m_req)   / max(m_req, 1)   * 100
-        l_err   = abs(stats["avg_transaction_length"] - l_req) / max(l_req, 1e-9) * 100
-        rho_err = abs(stats["density"]          - rho_req) / max(rho_req, 1e-9) * 100
-
-        n_flag   = " ⚠" if n_err   >= 1   else ""
-        rho_flag = " ⚠" if rho_err >= 15  else ""
-        l_flag   = " ⚠" if l_err   >= 10  else ""
-
-        print(f"  {d.name:<22} {n_err:>6.1f}%{n_flag:<2} {m_err:>8.1f}%  "
-              f"{l_err:>6.1f}%{l_flag:<2} {rho_err:>6.1f}%{rho_flag}")
-
-        passed = int(n_err < 1 and m_err < 5 and l_err < 10 and rho_err < 15)
-        csv_rows.append({
-            "mode": mode, "dataset": d.name,
-            "n_err_pct": round(n_err, 2), "items_err_pct": round(m_err, 2),
-            "avg_len_err_pct": round(l_err, 2), "density_err_pct": round(rho_err, 2),
-            "pass": passed,
-        })
-
-    # Merge with other mode's rows if the CSV already has them.
-    existing: list[dict] = []
-    if STRUCTURAL_CSV.exists():
-        with open(STRUCTURAL_CSV) as f:
-            existing = [r for r in csv.DictReader(f) if r.get("mode") != mode]
-    _write_csv(STRUCTURAL_CSV, STRUCTURAL_FIELDS, existing + csv_rows)
-    print(f"\n  persisted → {STRUCTURAL_CSV.relative_to(TABLES_DIR.parent.parent)} "
-          f"({len(csv_rows)} rows)")
-    return 0
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="Validate a dataset against spec §3.3.")
-    ap.add_argument("--mode", choices=["fim", "huim"], required=True,
-                    help="Dataset mode (fim or huim). No auto-detect.")
-    ap.add_argument("--dataset", type=Path,
+    ap.add_argument("--mode", choices=["fim", "huim"],
+                    help="Dataset mode. If omitted, inferred from datasets/<mode>/<name>.")
+    ap.add_argument("--dataset", type=Path, required=True,
                     help="Dataset directory containing <name>.dat and <name>_groundtruth.json")
-    ap.add_argument("--structural-table", action="store_true",
-                    help="Print cross-sweep structural relative-error table for --mode and exit.")
     ap.add_argument("--spmf-jar", type=Path,
                     default=Path(__file__).resolve().parent.parent / "spmf" / "spmf.jar",
                     help="Path to spmf.jar")
@@ -626,11 +508,14 @@ def main() -> int:
                     help="Skip Step 2c reproducibility (5 regenerations)")
     args = ap.parse_args()
 
-    if args.structural_table:
-        return print_structural_table(args.mode)
-
-    if args.dataset is None:
-        ap.error("--dataset is required unless --structural-table is given.")
+    if args.mode is None and args.dataset:
+        try:
+            rel = args.dataset.resolve().relative_to(Path(__file__).resolve().parent.parent)
+            args.mode = rel.parts[1] if len(rel.parts) >= 2 and rel.parts[0] == "datasets" else None
+        except ValueError:
+            args.mode = None
+    if args.mode is None:
+        ap.error("--mode is required unless --dataset is under datasets/fim or datasets/huim")
 
     jar = args.spmf_jar if args.spmf_jar and args.spmf_jar.exists() else None
     if jar is None:
