@@ -1,4 +1,3 @@
-
 \documentclass[a4paper,11pt]{article}
 
 %% ── Packages ────────────────────────────────────────────────
@@ -745,246 +744,27 @@ Pour la dimension HUIM \textit{delta}, un dataset unique est généré
 \newpage
 \subsection{Frontend Gradio — Architecture générale}
 
-L'interface utilisateur est construite avec \textbf{Gradio}~4.x, un framework Python
-permettant de créer des applications web interactives sans écrire de code
-JavaScript ou HTML. L'interface est lancée depuis \code{app.py} (point d'entrée
-unique) qui importe et assemble les quatre onglets définis chacun dans un
-module dédié. La communication avec le backend est directe : les fonctions Python
-du backend sont appelées dans les gestionnaires d'événements Gradio, sans couche
-API REST intermédiaire.
-
-\medskip
-Les visualisations interactives reposent sur \textbf{Plotly} (rendu côté client,
-zoom/pan/hover natifs) dans un thème sombre homogène défini dans
-\code{helpers.py} : fond \code{\#0f0f11}, grille \code{\#1a2030}, palette
-de couleurs \code{PLOT\_COLORS} alignée sur un spectre \textit{ocean} (cyan, bleu,
-orange, jaune, vert, violet).
-
-\medskip
-La gestion des données tabulaires utilise \textbf{Pandas} (DataFrames pour les
-prévisualisations et les résultats CSV), et le traitement statistique des graphes
-de validation (\code{linregress}, \code{skew}) repose sur \textbf{SciPy}.
-
-\subsection{Architecture de communication et streaming}
-
-Un point architectural notable est la \textbf{diffusion en continu (\textit{streaming})}
-de la sortie des sous-processus longue durée (génération, validation, expériences OFAT).
-La fonction \code{run\_streaming()} dans \code{helpers.py} utilise
-\code{subprocess.Popen} avec \code{stdout=PIPE}, \code{bufsize=1} et
-\code{text=True} pour lire la sortie ligne par ligne. Le résultat est accumulé
-dans une chaîne et \textit{yielded} à chaque ligne, permettant à Gradio de mettre
-à jour le composant \code{gr.Code} en temps réel (flux de type générateur Python).
+L'interface utilisateur est construite avec \textbf{Gradio}~4.x, lancée depuis \code{app.py} qui importe et assemble les quatre onglets. La communication avec le backend est directe : les fonctions Python sont appelées dans les gestionnaires d'événements Gradio, sans couche API REST intermédiaire. Les sorties des sous-processus longue durée (génération, validation, OFAT) sont diffusées en temps réel via \code{run\_streaming()} (\code{subprocess.Popen}, lecture ligne par ligne, \textit{yield} accumulatif). Les visualisations reposent sur \textbf{Plotly} dans un thème sombre homogène (\code{PLOT\_LAYOUT}), les données tabulaires sur \textbf{Pandas} et les calculs statistiques sur \textbf{SciPy}.
 
 \subsection{Onglet \textit{Generate} (\code{tab\_generate.py})}
 
-\subsubsection{Description fonctionnelle}
-
-Cet onglet permet de configurer et lancer la génération d'un dataset FIM ou HUIM
-sans toucher aux fichiers de configuration JSON. L'utilisateur interagit
-avec des sliders, des dropdowns et des textboxes organisés en accordéons
-(\code{gr.Accordion}) thématiques.
-
-\subsubsection{Composants et organisation}
-
-\begin{itemize}[leftmargin=1.5cm]
-\item \textbf{Sélection du mode} (\code{gr.Radio} : \texttt{fim}/\texttt{huim}) :
-  le changement de mode déclenche le rechargement dynamique de tous les composants
-  depuis le fichier de configuration correspondant (\code{config\_fim.json} ou
-  \code{config\_huim.json}) et bascule la visibilité des groupes de paramètres
-  spécifiques à chaque mode via \code{gr.Group(visible=...)}.
-
-\item \textbf{Paramètres LLM} (accordéon) : URL de base, modèle, clé API (champ
-  \code{type="password"} pour masquage). La clé est transmise comme variable
-  d'environnement au sous-processus sans être persistée sur disque.
-
-\item \textbf{Paramètres du dataset} : sliders pour \code{num\_transactions},
-  \code{num\_items}, \code{avg\_length}, \code{power\_law\_alpha},
-  \code{length\_sigma}. Tous les sliders utilisent un composant
-  \code{gr.Slider} avec édition numérique intégrée.
-
-\item \textbf{Planting de motifs} : sliders pour taille et support des motifs,
-  ratio d'overlap et de bruit.
-
-\item \textbf{Paramètres HUIM spécifiques} (groupe visible uniquement en mode
-  \texttt{huim}) : plage de quantités, seuil d'utilité minimale, ratio de découplage,
-  seuil de support. Les profits ne sont pas configurables ici : ils sont
-  systématiquement générés par le LLM selon le contexte applicatif.
-
-\item \textbf{Sortie} : nom du dataset (auto-généré si vide avec timestamp
-  \code{auto\_dataset\_name}), seed, bouton de génération, terminal de sortie
-  en streaming (\code{gr.Code(language="shell")}).
-\end{itemize}
-
-\subsubsection{Persistance des configurations}
-
-Lors de chaque génération, la configuration courante est sauvegardée dans le fichier
-\code{config\_<mode>.json} via \code{save\_config()}, de sorte que les paramètres
-sont préchargés au rechargement de la page. Cette persistance assure la cohérence
-entre l'interface et les fichiers de configuration CLI.
+Cet onglet permet de configurer et lancer la génération d'un dataset FIM ou HUIM sans éditer les fichiers JSON. Les paramètres sont regroupés en accordéons thématiques (paramètres LLM, dataset, distribution, planting de motifs, bruit, HUIM). Le changement de mode recharge dynamiquement tous les composants depuis \code{config\_<mode>.json} et bascule la visibilité des groupes spécifiques à chaque mode. La clé API est transmise au sous-processus via variable d'environnement, sans persistance sur disque. Lors de chaque génération, la configuration courante est sauvegardée dans \code{config\_<mode>.json} afin d'être préchargée au prochain lancement.
 
 \subsection{Onglet \textit{Datasets} (\code{tab\_datasets.py})}
 
-\subsubsection{Description fonctionnelle}
-
-Cet onglet permet de naviguer dans les datasets générés, de prévisualiser les
-transactions décodées (items identifiants $\rightarrow$ noms sémantiques), et
-d'inspecter le contenu brut des fichiers associés.
-
-\subsubsection{Composants et organisation}
-
-\begin{itemize}[leftmargin=1.5cm]
-\item \textbf{Sélecteur de dataset} (\code{gr.Dropdown}) : peuplé dynamiquement
-  par \code{scan\_datasets()} qui parcourt \code{datasets/fim/} et
-  \code{datasets/huim/} à la recherche des répertoires contenant un fichier
-  \texttt{.dat}.
-
-\item \textbf{Prévisualisation des transactions} : une \code{gr.Dataframe}
-  affiche les 50 premières transactions avec décodage sémantique. Pour le mode
-  FIM (\code{preview\_fim\_dataset}), les colonnes sont : numéro de transaction,
-  nombre d'items, liste des noms. Pour le mode HUIM (\code{preview\_huim\_dataset}),
-  des colonnes supplémentaires affichent les quantités, les profits unitaires (issus
-  du LLM), les utilités individuelles et l'utilité totale, reconstruits depuis le
-  format SPMF (\code{items:TU:IU1 IU2...}) via la table de profits chargée depuis
-  le fichier \code{\_groundtruth.json}.
-
-\item \textbf{Inspecteur de fichiers} : un second dropdown liste les fichiers
-  \texttt{.dat} et \texttt{.json} du dataset sélectionné. Les fichiers JSON
-  sont affichés dans un composant \code{gr.JSON} (arborescence interactive) ;
-  les autres dans un \code{gr.Code} (coloration syntaxique, limité aux 500
-  premières lignes).
-\end{itemize}
+Cet onglet permet de naviguer dans les datasets générés, de prévisualiser les transactions avec décodage sémantique (identifiants $\rightarrow$ noms issus du catalogue LLM), et d'inspecter le contenu brut de n'importe quel fichier du répertoire. En mode FIM, la prévisualisation affiche numéro de transaction, nombre d'items et liste des noms ; en mode HUIM, les colonnes s'enrichissent des quantités, profits unitaires, utilités individuelles et utilité totale, reconstruits depuis le format SPMF via la table de profits du fichier \texttt{\_groundtruth.json}. Les fichiers JSON sont rendus dans un composant \code{gr.JSON} (arborescence interactive), les autres dans \code{gr.Code} (limité à 500 lignes).
 
 \subsection{Onglet \textit{Validation} (\code{tab\_validation.py})}
 
-\subsubsection{Description fonctionnelle}
-
-Cet onglet exécute le protocole de validation spec §3.3 sur un dataset sélectionné
-et présente les résultats de manière structurée et visuelle. Le mode (FIM ou HUIM)
-est inféré automatiquement depuis le chemin du dataset, avec une gestion correcte
-des séparateurs Windows (\code{PureWindowsPath}).
-
-\subsubsection{Composants et organisation}
-
-\begin{itemize}[leftmargin=1.5cm]
-\item \textbf{Contrôles} : sélecteur de dataset, case \og Skip reproducibility\fg{}
-  (pour accélérer la validation en omettant les 5 régénérations), boutons
-  \textit{Run} et \textit{Refresh}.
-
-\item \textbf{Résumé} (\code{gr.Markdown}) : un résumé dynamique de type
-  \og 5 passed | 1 failed\fg{} est mis à jour en temps réel pendant le streaming
-  via \code{parse\_validation\_highlights()}.
-
-\item \textbf{Résultats détaillés} (\code{gr.HighlightedText}) : chaque ligne
-  de la sortie de validation est colorée selon son statut :
-  PASS (cyan), FAIL (rouge), SKIP (orange), WARN (orange foncé). La carte de
-  couleurs est définie explicitement dans le composant.
-
-\item \textbf{Terminal de sortie} (accordéon) : sortie brute complète du
-  sous-processus de validation.
-
-\item \textbf{Graphes diagnostiques} (4 graphes Plotly en 2$\times$2) :
-  \begin{enumerate}[noitemsep]
-    \item \textit{Support distribution (log-log)} : scatter empirique + droite
-      de régression (\textit{fit} $\hat{\alpha}$). Généré par
-      \code{make\_item\_support\_plot()}.
-    \item \textit{Transaction length distribution} : histogramme avec skewness
-      et moyenne annotés. Généré par \code{make\_length\_dist\_plot()}.
-    \item \textit{External utility distribution} (HUIM uniquement) : barplot
-      des profits LLM triés avec annotation du seuil \og top 10\%\fg{} et
-      de la concentration Pareto. Généré par \code{make\_profit\_dist\_plot()}.
-    \item \textit{Recall \& \#mined vs $\theta$} (FIM uniquement) : courbes
-      doubles sur axes Y secondaire, avec lignes verticales pointillées aux
-      supports plantés. Généré par \code{make\_theta\_sweep\_plot()} depuis
-      \code{theta\_sweep.json}.
-  \end{enumerate}
-\end{itemize}
+Cet onglet exécute le protocole de validation spec~§3.3 sur un dataset sélectionné et présente les résultats de manière structurée. Le mode est inféré automatiquement depuis le chemin. Un résumé dynamique (\og{}$n$ passed | $k$ failed\fg{}) est mis à jour en temps réel via \code{parse\_validation\_highlights()} ; chaque ligne de sortie est colorée selon son statut (PASS en cyan, FAIL en rouge, SKIP en orange). Quatre graphes Plotly diagnostiques sont générés après exécution : distribution des supports en log-log avec ajustement $\hat{\alpha}$, histogramme des longueurs avec skewness annoté, distribution des profits LLM avec seuil Pareto (HUIM), et courbe Recall/\#mined vs.\ $\theta$ avec lignes aux supports plantés (FIM).
 
 \subsection{Onglet \textit{Experiments} (\code{tab\_experiments.py})}
 
-\subsubsection{Description fonctionnelle}
-
-Cet onglet constitue l'interface principale pour configurer, lancer et analyser
-l'étude OFAT. Il est entièrement \textbf{ancré sur un dataset existant} : toutes
-les opérations (configuration, résultats) sont locales au répertoire du dataset
-sélectionné, permettant des expériences indépendantes pour chaque dataset.
-
-\subsubsection{Composants et organisation}
-
-\begin{itemize}[leftmargin=1.5cm]
-\item \textbf{Sélecteur de dataset} et paramètre global \code{spmf\_max\_output\_mb}
-  (taille maximale de sortie SPMF tolérée, pour éviter les points de balayage
-  pathologiques).
-
-\item \textbf{Configuration OFAT par dimension} : les dimensions FIM (6) et HUIM (3)
-  sont présentées dans des accordéons dépliables, un par dimension. Chaque
-  accordéon contient :
-  \begin{itemize}[noitemsep]
-    \item Une case \og Enabled\fg{} pour activer/désactiver la dimension.
-    \item Un champ texte \og Values\fg{} (liste CSV des valeurs à balayer).
-    \item Un groupe de cases à cocher \og SPMF algorithms\fg{} (sélection des
-      algorithmes à comparer).
-  \end{itemize}
-  \textbf{Exclusivité mutuelle OFAT :} l'activation d'une dimension désactive
-  automatiquement toutes les autres du même groupe via des gestionnaires d'événements
-  \code{gr.Checkbox.change}. Cela garantit le respect strict du principe
-  one-factor-at-a-time sans intervention manuelle de l'utilisateur.
-  La configuration est \textbf{initialisée depuis le fichier OFAT par défaut}
-  (\code{ofat\_fim\_default.json} ou \code{ofat\_huim\_default.json}) si aucun
-  fichier local n'existe, ou depuis \code{ofat\_config.json} dans le répertoire
-  du dataset sinon.
-
-\item \textbf{Boutons} : \textit{Run Experiments} (sauvegarde d'abord la config
-  locale, puis lance le runner) et \textit{Refresh Results}.
-
-\item \textbf{Terminal OFAT} (accordéon) : streaming de la sortie du runner
-  en temps réel.
-
-\item \textbf{Visualisation des résultats} :
-  \begin{itemize}[noitemsep]
-    \item Un dropdown \og OFAT Dimension\fg{} (peuplé par \code{get\_available\_dims()}
-      qui détecte les dimensions présentes dans le CSV) permet de sélectionner
-      la dimension à visualiser.
-    \item Un graphe Plotly à 3 sous-graphes (\code{make\_subplots}) affiche
-      $\#$Mined, Recall et Runtime en fonction de la valeur de la dimension,
-      avec une courbe par algorithme.
-    \item Un tableau \code{gr.Dataframe} (accordéon) avec recherche intégrée
-      affiche le CSV brut.
-  \end{itemize}
-\end{itemize}
+Cet onglet constitue l'interface principale pour configurer, lancer et analyser l'étude OFAT. Il est entièrement ancré sur un dataset existant : le catalogue LLM est réutilisé tel quel pour tous les points de balayage, garantissant la comparabilité sémantique. Chaque dimension est présentée dans un accordéon dépliable permettant d'activer/désactiver la dimension, de saisir les valeurs à balayer et de sélectionner les algorithmes SPMF. La configuration est initialisée depuis le fichier OFAT par défaut ou depuis \code{ofat\_config.json} local. Les résultats sont visualisés via un graphe Plotly à trois sous-graphes (\#Mined, Recall, Runtime en fonction de la variable) et un tableau CSV consultable en accordéon.
 
 \subsection{Module \code{helpers.py} — Utilitaires partagés}
 
-\code{helpers.py} centralise tous les utilitaires communs aux quatre onglets,
-évitant la duplication de code entre les modules de tabs :
-
-\begin{itemize}[leftmargin=1.5cm]
-\item \textbf{I/O de configuration} : \code{load\_config()}, \code{save\_config()},
-  \code{build\_config\_from\_ui()} (conversion des valeurs UI vers le dictionnaire de config).
-
-\item \textbf{Scan de datasets} : \code{scan\_datasets()}, \code{scan\_datasets\_for\_mode()},
-  \code{list\_dataset\_files()}.
-
-\item \textbf{Prévisualisation} : \code{preview\_fim\_dataset()},
-  \code{preview\_huim\_dataset()}, \code{load\_catalog()}, \code{load\_huim\_profits()}.
-
-\item \textbf{Streaming de sous-processus} : \code{run\_streaming()} — générateur
-  Python qui lit \code{stdout} ligne par ligne depuis un processus fils.
-
-\item \textbf{Parsing des résultats de validation} :
-  \code{parse\_validation\_highlights()} — transforme la sortie texte de
-  \code{validation.py} en liste de tuples \code{(texte, label)} pour
-  \code{gr.HighlightedText}, en détectant les marqueurs \code{[OK]},
-  \code{[FAIL]}, \code{SKIPPED}, \code{WARNING}.
-
-\item \textbf{Graphes Plotly} : \code{make\_item\_support\_plot()},
-  \code{make\_length\_dist\_plot()}, \code{make\_profit\_dist\_plot()},
-  \code{make\_theta\_sweep\_plot()}, \code{make\_ofat\_chart()}.
-  Tous utilisent le dictionnaire \code{PLOT\_LAYOUT} pour un thème sombre cohérent.
-
-\item \textbf{Chargement des métriques} : \code{load\_metrics\_csv()},
-  \code{get\_available\_dims()}, fonctions de parsing des labels OFAT
-  (\code{\_parse\_x()}).
-\end{itemize}
+\code{helpers.py} centralise les utilitaires communs aux quatre onglets : I/O de configuration (\code{load\_config}, \code{save\_config}, \code{build\_config\_from\_ui}), scan de datasets (\code{scan\_datasets}, \code{list\_dataset\_files}), prévisualisation (\code{preview\_fim\_dataset}, \code{preview\_huim\_dataset}, \code{load\_catalog}, \code{load\_huim\_profits}), streaming de sous-processus (\code{run\_streaming}), parsing des résultats de validation (\code{parse\_validation\_highlights}), construction des graphes Plotly (\code{make\_item\_support\_plot}, \code{make\_length\_dist\_plot}, \code{make\_profit\_dist\_plot}, \code{make\_theta\_sweep\_plot}, \code{make\_ofat\_chart}), et chargement des métriques OFAT (\code{load\_metrics\_csv}, \code{get\_available\_dims}).
 
 %% ============================================================
 \newpage
