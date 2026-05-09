@@ -5,11 +5,11 @@ No LLM calls. All distributions, sampling, and planting are exact.
 
 Generation pipeline
 -------------------
-1. Item base probabilities   → power-law (Zipf-like) over 1..m
-2. Transaction lengths        → log-normal (right-skewed, skewness > 1)
-3. Pattern assignment         → deterministic selection of transaction indices
-4. Transaction sampling       → affinity-boosted weighted sampling (no replacement)
-5. Output                     → SPMF .dat + _groundtruth.json
+1. Item base probabilities   ->power-law (Zipf-like) over 1..m
+2. Transaction lengths        ->log-normal (right-skewed, skewness > 1)
+3. Pattern assignment         ->deterministic selection of transaction indices
+4. Transaction sampling       ->affinity-boosted weighted sampling (no replacement)
+5. Output                     ->SPMF .dat + _groundtruth.json
 
 Key design constraints (from project spec)
 ------------------------------------------
@@ -66,7 +66,7 @@ class FIMGenerator:
     config : dict
         Parsed JSON config (see config_fim_example.json).
     catalog : dict[int, str]
-        Item ID → human-readable name (from LLM or generic).
+        Item ID ->human-readable name (from LLM or generic).
     affinity : dict[int, dict[int, float]]
         Sparse symmetric affinity matrix from LLM.
     """
@@ -232,7 +232,7 @@ class FIMGenerator:
             })
 
         logger.info(
-            "Generated %d planted patterns (size %d–%d, support %.2f–%.2f, overlap=%.2f)",
+            "Generated %d planted patterns (size %d-%d, support %.2f-%.2f, overlap=%.2f)",
             len(patterns), size_lo, size_hi, sup_lo, sup_hi, overlap,
         )
         return patterns
@@ -518,7 +518,7 @@ class FIMGenerator:
         with open(path, "w") as f:
             for tx in transactions:
                 f.write(" ".join(str(i) for i in tx) + "\n")
-        logger.info("SPMF dataset saved → %s  (%d transactions)", path, len(transactions))
+        logger.info("SPMF dataset saved ->%s  (%d transactions)", path, len(transactions))
 
     def save_ground_truth(self, ground_truth: Dict, path: Path) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -533,7 +533,7 @@ class FIMGenerator:
         }
         with open(path, "w") as f:
             json.dump(payload, f, indent=2)
-        logger.info("Ground-truth saved → %s", path)
+        logger.info("Ground-truth saved ->%s", path)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -569,6 +569,7 @@ class HUIMGenerator(FIMGenerator):
         config: Dict,
         catalog: Catalog,
         affinity: AffinityMatrix,
+        llm_profits: "Dict[int, int] | None" = None,
     ) -> None:
         _require_keys(config, "huim")
         huim_cfg = config["huim"]
@@ -597,10 +598,23 @@ class HUIMGenerator(FIMGenerator):
 
         # Build profit table before super().__init__() so it is available when
         # _generate_ground_truth_patterns() is called from within super().__init__().
-        profit_rng = np.random.default_rng(config.get("seed", None))
-        self.profits: Dict[int, int] = self._build_profit_table(
-            profit_rng, int(config["num_items"])
-        )
+        if llm_profits is not None:
+            # Use semantically-assigned profits from the LLM (preferred for HUIM).
+            # The LLM assigns high profits to luxury items and low profits to
+            # everyday items, creating the Pareto concentration required by the spec
+            # and the profit contrast needed for decoupling (cell B and C both > 0).
+            self.profits: Dict[int, int] = dict(llm_profits)
+            logger.info(
+                "Using LLM-generated profit table (%d items, range [%d, %d]).",
+                len(self.profits),
+                min(self.profits.values()),
+                max(self.profits.values()),
+            )
+        else:
+            profit_rng = np.random.default_rng(config.get("seed", None))
+            self.profits = self._build_profit_table(
+                profit_rng, int(config["num_items"])
+            )
 
         super().__init__(config, catalog, affinity)
 
@@ -641,7 +655,7 @@ class HUIMGenerator(FIMGenerator):
                 p["pattern_type"] = "frequent_hui"
             return patterns
 
-        # Highest-profit itemsets → rare-HUI (they can accumulate enough utility even rarely)
+        # Highest-profit itemsets ->rare-HUI (they can accumulate enough utility even rarely)
         patterns.sort(
             key=lambda p: sum(self.profits.get(i, 0) for i in p["itemset"]),
             reverse=True,
@@ -764,14 +778,14 @@ class HUIMGenerator(FIMGenerator):
             else:
                 _, calibrated, b, c = best
                 logger.info(
-                    "Delta scan: chose %.0f → |B|=%d, |C|=%d "
+                    "Delta scan: chose %.0f ->|B|=%d, |C|=%d "
                     "(overlap range [%.0f, %.0f]).",
                     calibrated, b, c, min_freq, max_rare,
                 )
                 calibrated = round(calibrated)
 
         logger.warning(
-            "Delta auto-calibrated: %.0f → %.0f "
+            "Delta auto-calibrated: %.0f ->%.0f "
             "(max_rare=%.0f, min_freq=%.0f). "
             "Set 'min_utility_threshold': %.0f in config to suppress this.",
             self._delta, calibrated, max_rare, min_freq, calibrated,
@@ -876,7 +890,7 @@ class HUIMGenerator(FIMGenerator):
         }
         with open(path, "w") as f:
             json.dump(payload, f, indent=2)
-        logger.info("HUIM ground-truth saved → %s", path)
+        logger.info("HUIM ground-truth saved ->%s", path)
 
     @staticmethod
     def save_spmf_huim(huim_txs: List[Tuple], path: Path) -> None:
@@ -891,5 +905,5 @@ class HUIMGenerator(FIMGenerator):
                 utils_str = " ".join(str(u) for u in item_utils)
                 f.write(f"{items_str}:{tu}:{utils_str}\n")
         logger.info(
-            "SPMF HUIM dataset saved → %s  (%d transactions)", path, len(huim_txs)
+            "SPMF HUIM dataset saved ->%s  (%d transactions)", path, len(huim_txs)
         )

@@ -55,9 +55,9 @@ def _write_csv(path: Path, fieldnames: list[str], rows: list[dict]) -> None:
         w.writerows(rows)
 
 
-# -------------------------------------------------------------------------------
+# ─────────────────────────────────────────────────────────────────────────────
 # Parsing
-# -------------------------------------------------------------------------------
+# ─────────────────────────────────────────────────────────────────────────────
 
 def parse_spmf_fim(path: Path) -> list[list[int]]:
     with open(path) as f:
@@ -90,9 +90,9 @@ def resolve_paths(dataset_dir: Path) -> tuple[Path, Path]:
     return dat, gt
 
 
-# -------------------------------------------------------------------------------
-# Step 1 - Structural (spec tolerances: n<1%, |I|<5%, l<10%, p<15%)
-# -------------------------------------------------------------------------------
+# ─────────────────────────────────────────────────────────────────────────────
+# Step 1 — Structural (spec tolerances: n<1%, |I|<5%, ¯l<10%, ρ<15%)
+# ─────────────────────────────────────────────────────────────────────────────
 
 def step1_structural(n: int, m: int, lengths: list[int], cfg: dict) -> dict:
     avg_len = float(np.mean(lengths))
@@ -113,7 +113,7 @@ def step1_structural(n: int, m: int, lengths: list[int], cfg: dict) -> dict:
         ("density", exp_density, density, rel(density, exp_density), 0.15),
     ]
 
-    print("\n-- Step 1 - Structural --")
+    print("\n-- Step 1 -- Structural --")
     all_ok = True
     for name, exp, act, e, tol in checks:
         status = "OK" if e <= tol else "FAIL"
@@ -129,9 +129,9 @@ def step1_structural(n: int, m: int, lengths: list[int], cfg: dict) -> dict:
     }
 
 
-# -------------------------------------------------------------------------------
-# Step 2a - Item support log-log + power-law fit (alpha in [1.5, 3.0])
-# -------------------------------------------------------------------------------
+# ─────────────────────────────────────────────────────────────────────────────
+# Step 2a — Item support log-log + power-law fit (α ∈ [1.5, 3.0])
+# ─────────────────────────────────────────────────────────────────────────────
 
 def step2a_power_law(transactions: list[list[int]], n: int) -> dict:
     counts: dict[int, int] = {}
@@ -146,32 +146,32 @@ def step2a_power_law(transactions: list[list[int]], n: int) -> dict:
     slope, intercept, *_ = linregress(log_r, log_s)
     alpha_hat = -slope
     alpha_ok = 1.5 <= alpha_hat <= 3.0
-    print("\n-- Step 2a - Power-law fit --")
+    print("\n-- Step 2a -- Power-law fit --")
     print(f"  alpha={alpha_hat:.3f}  [{'OK' if alpha_ok else 'FAIL'}]  (spec: alpha in [1.5, 3.0])")
     return {"alpha": alpha_hat, "alpha_ok": alpha_ok}
 
 
-# -------------------------------------------------------------------------------
-# Step 2b - Transaction length skewness > 1
-# -------------------------------------------------------------------------------
+# ─────────────────────────────────────────────────────────────────────────────
+# Step 2b — Transaction length skewness > 1
+# ─────────────────────────────────────────────────────────────────────────────
 
 def step2b_skewness(lengths: list[int], out_dir: Path) -> dict:
     sk = float(skew(lengths))
 
     ok = sk > 1.0
-    print("\n-- Step 2b - Length skewness --")
+    print("\n-- Step 2b -- Length skewness --")
     print(f"  skewness={sk:.3f}  [{'OK' if ok else 'FAIL'}]  (spec: > 1)")
     return {"skewness": sk, "skew_ok": ok}
 
 
-# -------------------------------------------------------------------------------
-# Step 2c - Reproducibility: 5 runs, relative variance < 10% per metric
-# -------------------------------------------------------------------------------
+# ─────────────────────────────────────────────────────────────────────────────
+# Step 2c — Reproducibility: 5 runs, relative variance < 10% per metric
+# ─────────────────────────────────────────────────────────────────────────────
 
 def step2c_reproducibility(cfg: dict, mode: str, n_runs: int = 5,
                            dataset_label: str = "") -> dict:
     if not cfg:
-        print("\n-- Step 2c - Reproducibility --\n  skipped (no config_snapshot)")
+        print("\n-- Step 2c -- Reproducibility --\n  skipped (no config_snapshot)")
         return {"skipped": True}
 
     gen_cls = HUIMGenerator if mode == "huim" else FIMGenerator
@@ -206,7 +206,7 @@ def step2c_reproducibility(cfg: dict, mode: str, n_runs: int = 5,
     arr = {k: np.array([r[k] for r in rows]) for k in rows[0]}
     # Utility metrics stack variance (Σ quantity × profit); relax threshold to 20%.
     tolerances = {"total_utility": 20.0, "avg_tx_utility": 20.0}
-    print(f"\n-- Step 2c - Reproducibility ({n_runs} runs, {mode}) --")
+    print(f"\n-- Step 2c -- Reproducibility ({n_runs} runs, {mode}) --")
     repro_ok = True
     csv_rows: list[dict] = []
     for k, v in arr.items():
@@ -236,9 +236,9 @@ def step2c_reproducibility(cfg: dict, mode: str, n_runs: int = 5,
     return {"skipped": False, "repro_ok": repro_ok}
 
 
-# -------------------------------------------------------------------------------
-# Step 3 - Ground-truth recall via SPMF
-# -------------------------------------------------------------------------------
+# ─────────────────────────────────────────────────────────────────────────────
+# Step 3 — Ground-truth recall via SPMF
+# ─────────────────────────────────────────────────────────────────────────────
 
 def _run_spmf(jar: Path, algo: str, dat: Path, out: Path,
               threshold: str, timeout: int = 300) -> None:
@@ -250,7 +250,7 @@ def _run_spmf(jar: Path, algo: str, dat: Path, out: Path,
 
 def step3_fim_recall(dat: Path, planted: list[dict], n: int, jar: Path) -> dict:
     if not planted:
-        print("\n-- Step 3 - FP-Growth recall --\n  no planted patterns")
+        print("\n-- Step 3 -- FP-Growth recall --\n  no planted patterns")
         return {"skipped": True}
     # spec: θ = min(sᵢ) - 0.05
     min_sup = min(p["target_support"] for p in planted)
@@ -279,7 +279,7 @@ def step3_fim_recall(dat: Path, planted: list[dict], n: int, jar: Path) -> dict:
     found = sum(1 for p in planted if frozenset(p["itemset"]) in mined)
     recall = found / len(planted)
 
-    print(f"\n-- Step 3 - FP-Growth recall (theta={theta}) --")
+    print(f"\n-- Step 3 -- FP-Growth recall (t={theta}) --")
     print(f"  mined {len(mined)} itemsets")
     print(f"  support accuracy |sup-si| < 0.05 : "
           f"max_err={max(support_errors):.3f}  [{'OK' if sup_ok else 'FAIL'}]")
@@ -325,16 +325,16 @@ def step3_theta_sweep(dat: Path, planted: list[dict], n: int,
         }, f)
 
 
-# -------------------------------------------------------------------------------
-# HUIM-specific (spec section 3.3, marked *)
-# -------------------------------------------------------------------------------
+# ─────────────────────────────────────────────────────────────────────────────
+# HUIM-specific (spec §3.3, marked ⋆)
+# ─────────────────────────────────────────────────────────────────────────────
 
 def huim_step1(records, profits: dict[int, int]) -> dict:
     # Spec §3.3 Step 1 ⋆: total utility (report) + profit table integrity (0 missing)
     total_utility = sum(tu for _, tu, _ in records)
     all_ids = {it for items, _, _ in records for it in items}
     missing = all_ids - set(profits)
-    print("\n-- HUIM Step 1 - Utility & profit integrity --")
+    print("\n-- HUIM Step 1 -- Utility & profit integrity --")
     print(f"  total utility u(D)   : {total_utility}")
     print(f"  missing profit items : {len(missing)}  "
           f"[{'OK' if not missing else 'FAIL'}]  (spec: 0 missing)")
@@ -349,7 +349,7 @@ def huim_profit_80_20(profits: dict[int, int], out_dir: Path) -> dict:
     top10 = sum(vals[:top10_n]) / total if total else 0.0
     ok = top10 > 0.60
 
-    print("\n-- HUIM Step 2.3 - 80/20 profit concentration --")
+    print("\n-- HUIM Step 2.3 -- 80/20 profit concentration --")
     print(f"  top 10% share {top10:.1%} of total profit  "
           f"[{'OK' if ok else 'FAIL'}]  (spec: > 60%)")
     return {"top10_ok": ok, "top10": top10}
@@ -358,7 +358,7 @@ def huim_profit_80_20(profits: dict[int, int], out_dir: Path) -> dict:
 def huim_recall(dat: Path, planted: list[dict], delta: float, jar: Path) -> dict:
     huis = [p for p in planted if p.get("is_hui", False)]
     if not huis:
-        print("\n-- HUIM Step 3 - HUI-Miner recall --\n  no planted HUIs")
+        print("\n-- HUIM Step 3 -- HUI-Miner recall --\n  no planted HUIs")
         return {"skipped": True}
     with tempfile.NamedTemporaryFile(suffix=".txt", delete=False) as tf:
         out = Path(tf.name)
@@ -374,7 +374,7 @@ def huim_recall(dat: Path, planted: list[dict], delta: float, jar: Path) -> dict
         out.unlink(missing_ok=True)
     found = sum(1 for p in huis if frozenset(p["itemset"]) in mined)
     r = found / len(huis)
-    print(f"\n-- HUIM Step 3 - HUI-Miner recall (delta={int(delta)}) --")
+    print(f"\n-- HUIM Step 3 -- HUI-Miner recall (d={int(delta)}) --")
     print(f"  mined {len(mined)} HUIs; planted found {found}/{len(huis)} = {r:.1%}  "
           f"[{'OK' if r >= 0.80 else 'FAIL'}]  (spec: >= 80%)")
     return {"skipped": False, "recall_ok": r >= 0.80, "recall": r}
@@ -383,18 +383,18 @@ def huim_recall(dat: Path, planted: list[dict], delta: float, jar: Path) -> dict
 def huim_decoupling(dt: dict) -> dict:
     # Spec §3.3 Step 3 ⋆: cells B and C both non-zero
     a, b, c, d = dt["cell_A_count"], dt["cell_B_count"], dt["cell_C_count"], dt["cell_D_count"]
-    print("\n-- HUIM Step 3 - Decoupling table --")
+    print("\n-- HUIM Step 3 -- Decoupling table --")
     print(f"                         Frequent (>=t={dt['theta_used']})   Rare (<t)")
-    print(f"  HUI     (>=d={int(dt['delta_used']):<5})    A={a:<6}                 B={b}")
+    print(f"  HUI     (>=d={int(dt['delta_used']):<5})   A={a:<6}                 B={b}")
     print(f"  Not HUI                  C={c:<6}                 D={d}")
     print(f"  B > 0: [{'OK' if b > 0 else 'FAIL'}]   "
           f"C > 0: [{'OK' if c > 0 else 'FAIL'}]  (spec: both non-zero)")
     return {"b_ok": b > 0, "c_ok": c > 0}
 
 
-# -------------------------------------------------------------------------------
+# ─────────────────────────────────────────────────────────────────────────────
 # Entry points
-# -------------------------------------------------------------------------------
+# ─────────────────────────────────────────────────────────────────────────────
 
 def validate_fim(dataset: Path, jar: Optional[Path], skip_repro: bool) -> int:
     dat, gt_path = resolve_paths(dataset)
@@ -424,9 +424,9 @@ def validate_fim(dataset: Path, jar: Optional[Path], skip_repro: bool) -> int:
 
     print(f"\n{'=' * 62}\n  SUMMARY\n{'=' * 62}")
     print(f"  Step 1  structural  : {'OK' if s1['all_ok']    else 'FAIL'}")
-    print(f"  Step 2a a in [1.5,3]: {'OK' if s2a['alpha_ok'] else 'FAIL'}  "
-          f"(a={s2a['alpha']:.2f})")
-    print(f"  Step 2b skewness>1  : {'OK' if s2b['skew_ok']  else 'FAIL'}  "
+    print(f"  Step 2a alpha in [1.5,3] : {'OK' if s2a['alpha_ok'] else 'FAIL'}  "
+          f"(alpha={s2a['alpha']:.2f})")
+    print(f"  Step 2b skewness>1       : {'OK' if s2b['skew_ok']  else 'FAIL'}  "
           f"(skew={s2b['skewness']:.2f})")
     if s2c.get("skipped"):
         print(f"  Step 2c reproducib. : SKIPPED")
@@ -437,7 +437,7 @@ def validate_fim(dataset: Path, jar: Optional[Path], skip_repro: bool) -> int:
     else:
         print(f"  Step 3  recall >=80%: {'OK' if s3['recall_ok'] else 'FAIL'}  "
               f"({s3['recall']:.0%})")
-        print(f"  Step 3  |Dsup| <.05 : {'OK' if s3['sup_ok']    else 'FAIL'}")
+        print(f"  Step 3  |sup err|<.05: {'OK' if s3['sup_ok']    else 'FAIL'}")
     return 0
 
 
@@ -474,8 +474,8 @@ def validate_huim(dataset: Path, jar: Optional[Path], skip_repro: bool) -> int:
     print(f"\n{'=' * 62}\n  SUMMARY\n{'=' * 62}")
     print(f"  Step 1  structural   : {'OK' if s1['all_ok']    else 'FAIL'}")
     print(f"  Step 1  profit table : {'OK' if h1['profits_ok'] else 'FAIL'}")
-    print(f"  Step 2a a in [1.5,3] : {'OK' if s2a['alpha_ok']  else 'FAIL'}  "
-          f"(a={s2a['alpha']:.2f})")
+    print(f"  Step 2a alpha in [1.5,3] : {'OK' if s2a['alpha_ok']  else 'FAIL'}  "
+          f"(alpha={s2a['alpha']:.2f})")
     print(f"  Step 2b skewness>1   : {'OK' if s2b['skew_ok']   else 'FAIL'}  "
           f"(skew={s2b['skewness']:.2f})")
     print(f"  Step 2.3 80/20 profit: {'OK' if h2['top10_ok']   else 'FAIL'}  "
@@ -519,7 +519,7 @@ def main() -> int:
 
     jar = args.spmf_jar if args.spmf_jar and args.spmf_jar.exists() else None
     if jar is None:
-        print(f"WARNING: spmf.jar not found at {args.spmf_jar} — Step 3 will be skipped.")
+        print(f"WARNING: spmf.jar not found at {args.spmf_jar} -- Step 3 will be skipped.")
     return (validate_huim if args.mode == "huim" else validate_fim)(
         args.dataset, jar, args.skip_repro)
 

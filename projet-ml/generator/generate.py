@@ -26,12 +26,12 @@ Output (inside output_dir/)
     FIM:
         <name>.dat                  SPMF transaction file
         <name>_groundtruth.json     Planted patterns + supports + catalog
-        <name>_catalog.json         Item ID → name mapping
+        <name>_catalog.json         Item ID ->name mapping
 
     HUIM:
         <name>.dat                  SPMF HUI-Miner format (items:TU:IU1 IU2 ...)
         <name>_groundtruth.json     Planted patterns + utilities + decoupling table
-        <name>_catalog.json         Item ID → name mapping
+        <name>_catalog.json         Item ID ->name mapping
 """
 
 from __future__ import annotations
@@ -44,9 +44,9 @@ from llm_catalog import DEFAULT_LLM_BASE_URL, generate_catalog
 from statistical_engine import FIMGenerator, HUIMGenerator
 
 
-# -------------------------------------------------------------------------------
+# ─────────────────────────────────────────────────────────────────────────────
 # Helpers
-# -------------------------------------------------------------------------------
+# ─────────────────────────────────────────────────────────────────────────────
 
 def _load_config(path: str) -> dict:
     with open(path) as f:
@@ -73,7 +73,7 @@ def _print_summary(dat_path: Path, ground_truth: dict) -> None:
         for p in patterns:
             flag = "OK" if p["within_tolerance"] else "FAIL"
             print(
-                f"    {flag} {str(p['itemset']):<30s}  "
+                f"    [{flag}] {str(p['itemset']):<30s}  "
                 f"target={p['target_support']:.3f}  "
                 f"measured={p['measured_support']:.3f}  "
                 f"err={p['support_error']:.3f}"
@@ -124,10 +124,10 @@ def _print_summary_huim(dat_path: Path, ground_truth: dict) -> None:
         print(f"    HUI (>=d)   | A={dt['cell_A_count']:<6}        | B={dt['cell_B_count']}")
         print(f"    Not HUI    | C={dt['cell_C_count']:<6}        | D={dt['cell_D_count']}")
         if dt["cell_B_count"] == 0:
-            print("  FAIL WARNING: cell_B is empty - decoupling test FAILED!")
+            print("  [FAIL] WARNING: cell_B is empty -- decoupling test FAILED!")
         else:
             print(
-                f"  OK Decoupling OK  (cell_B={dt['cell_B_count']}, cell_C={dt['cell_C_count']})"
+                f"  [OK] Decoupling OK  (cell_B={dt['cell_B_count']}, cell_C={dt['cell_C_count']})"
             )
     print("=" * 62)
     print()
@@ -177,9 +177,9 @@ def main() -> None:
     gt_path  = output_dir / f"{dataset_name}_groundtruth.json"
     cat_path = output_dir / f"{dataset_name}_catalog.json"
 
-    logger.info("Output -> %s", output_dir)
+    logger.info("Output ->%s", output_dir)
 
-    # -- Step 1: Item catalog (LLM) --────────
+    # ── Step 1: Item catalog (LLM) ────────────────────────────────────────────
     context = config.get(
         "context",
         "A generic transactional dataset for pattern mining research.",
@@ -192,33 +192,42 @@ def main() -> None:
     base_url = config.get("llm_base_url") or DEFAULT_LLM_BASE_URL
 
     logger.info(
-        "Requesting item catalog from LLM (model=%s, base_url=%s) ...",
+        "Requesting item catalog from LLM (model=%s, base_url=%s) …",
         model_name,
         base_url,
     )
-    catalog, affinity = generate_catalog(
+    # For HUIM, ask the LLM to also assign semantic profits so that luxury items
+    # carry high margins and everyday items carry low margins.  This satisfies
+    # the 80/20 concentration check and enables proper B/C decoupling.
+    catalog, affinity, llm_profits = generate_catalog(
         context=context,
         num_items=config["num_items"],
         ground_truth_patterns=[],
         base_url=base_url,
         model_name=model_name,
+        include_profits=(args.mode == "huim"),
     )
 
-    # -- Step 2-3: generate, save, summarize (mode-dispatched) --────
+    # ── Step 2-3: generate, save, summarize (mode-dispatched) ────────────────
     if args.mode == "fim":
-        gen_cls, save_fn, summary_fn = FIMGenerator, FIMGenerator.save_spmf, _print_summary
+        generator = FIMGenerator(config=config, catalog=catalog, affinity=affinity)
+        save_fn, summary_fn = FIMGenerator.save_spmf, _print_summary
     else:
-        gen_cls, save_fn, summary_fn = HUIMGenerator, HUIMGenerator.save_spmf_huim, _print_summary_huim
-
-    generator = gen_cls(config=config, catalog=catalog, affinity=affinity)
+        generator = HUIMGenerator(
+            config=config,
+            catalog=catalog,
+            affinity=affinity,
+            llm_profits=llm_profits,
+        )
+        save_fn, summary_fn = HUIMGenerator.save_spmf_huim, _print_summary_huim
     data, ground_truth = generator.generate()
 
-    save_fn(data, dat_path)
+    save_fn(data, dat_path)  # type: ignore[call-arg]
     generator.save_ground_truth(ground_truth, gt_path)
 
     with open(cat_path, "w") as f:
         json.dump({str(k): v for k, v in sorted(catalog.items())}, f, indent=2)
-    logger.info("Catalog saved → %s", cat_path)
+    logger.info("Catalog saved ->%s", cat_path)
 
     summary_fn(dat_path, ground_truth)
 

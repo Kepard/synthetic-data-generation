@@ -14,7 +14,8 @@ from frontend.helpers import (
 
 
 def _mode_from_dataset(dataset_rel: str) -> str | None:
-    parts = dataset_rel.split("/")
+    from pathlib import PurePosixPath, PureWindowsPath
+    parts = list(PureWindowsPath(dataset_rel).parts)
     return parts[1] if len(parts) >= 2 and parts[1] in {"fim", "huim"} else None
 
 

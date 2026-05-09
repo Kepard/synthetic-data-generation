@@ -1,7 +1,6 @@
 """
 helpers.py — Shared utilities for the Gradio frontend.
 """
-
 from __future__ import annotations
 
 import json
@@ -22,16 +21,8 @@ SPMF_JAR = ROOT / "spmf" / "spmf.jar"
 
 # ── Ocean-aligned Plotly palette ──────────────────────────────────────────────
 
-PLOT_COLORS = [
-    "#06b6d4",
-    "#0ea5e9",
-    "#f97316",
-    "#eab308",
-    "#22c55e",
-    "#a855f7",
-    "#ec4899",
-    "#71717a",
-]
+PLOT_COLORS = ["#06b6d4", "#0ea5e9", "#f97316", "#eab308", "#22c55e",
+               "#a855f7", "#ec4899", "#71717a"]
 
 PLOT_LAYOUT = dict(
     template="plotly_dark",
@@ -40,17 +31,13 @@ PLOT_LAYOUT = dict(
     font=dict(family="IBM Plex Sans, sans-serif", color="#e0e0e0"),
     margin=dict(l=50, r=30, t=50, b=40),
     legend=dict(
-        orientation="h",
-        yanchor="bottom",
-        y=1.05,
-        bgcolor="rgba(0,0,0,0)",
-        font=dict(size=11),
+        orientation="h", yanchor="bottom", y=1.05,
+        bgcolor="rgba(0,0,0,0)", font=dict(size=11),
     ),
 )
 
 
 # ── Config I/O ────────────────────────────────────────────────────────────────
-
 
 def load_config(mode: str) -> dict:
     """Load the JSON config for a given mode (fim/huim)."""
@@ -68,37 +55,20 @@ def save_config(mode: str, cfg: dict) -> None:
         json.dump(cfg, f, indent=2)
 
 
-def build_config_from_ui(
-    mode,
-    context,
-    llm_base_url,
-    llm_model,
-    num_transactions,
-    num_items,
-    avg_length,
-    power_law_alpha,
-    length_sigma,
-    num_planted_patterns,
-    pattern_size_min,
-    pattern_size_max,
-    support_min,
-    support_max,
-    overlap,
-    noise_ratio,
-    output_name,
-    seed,
-    fim_theta,
-    profit_dist,
-    profit_pl_exp,
-    profit_min,
-    profit_max,
-    qty_dist,
-    qty_min,
-    qty_max,
-    min_util_threshold,
-    decouple_ratio,
-    support_threshold,
-) -> dict:
+def build_config_from_ui(mode, context, llm_base_url, llm_model,
+                         num_transactions, num_items, avg_length,
+                         power_law_alpha, length_sigma,
+                         num_planted_patterns,
+                         pattern_size_min, pattern_size_max,
+                         support_min, support_max,
+                         overlap, noise_ratio,
+                         output_name, seed,
+                         fim_theta,
+                         profit_dist, profit_pl_exp,
+                         profit_min, profit_max,
+                         qty_dist, qty_min, qty_max,
+                         min_util_threshold, decouple_ratio,
+                         support_threshold) -> dict:
     """Build a config dict from UI values."""
     cfg = {
         "context": context,
@@ -117,11 +87,7 @@ def build_config_from_ui(
         "seed": int(seed) if seed else 42,
     }
 
-    name = (
-        output_name.strip()
-        if output_name and output_name.strip()
-        else auto_dataset_name(mode)
-    )
+    name = output_name.strip() if output_name and output_name.strip() else auto_dataset_name(mode)
     cfg["output_dir"] = f"datasets/{mode}/{name}"
 
     if mode == "fim":
@@ -148,18 +114,10 @@ def auto_dataset_name(mode: str) -> str:
 
 # ── Validation helpers ────────────────────────────────────────────────────────
 
-
-def validate_ranges(
-    pattern_size_min,
-    pattern_size_max,
-    support_min,
-    support_max,
-    mode,
-    profit_min=1,
-    profit_max=100,
-    qty_min=1,
-    qty_max=5,
-) -> str | None:
+def validate_ranges(pattern_size_min, pattern_size_max,
+                    support_min, support_max,
+                    mode, profit_min=1, profit_max=100,
+                    qty_min=1, qty_max=5) -> str | None:
     """Return error message if ranges invalid, else None."""
     if pattern_size_min > pattern_size_max:
         return "Pattern size min cannot exceed max."
@@ -175,12 +133,8 @@ def validate_ranges(
 
 # ── Dataset scanning ─────────────────────────────────────────────────────────
 
-
 def scan_datasets() -> list[str]:
-    """Return list of dataset directory paths relative to ROOT.
-
-    Always returns POSIX-style paths (with '/') so the UI is stable across OSes.
-    """
+    """Return list of dataset directory paths relative to ROOT."""
     results = []
     for mode in ("fim", "huim"):
         mode_dir = DATASETS_DIR / mode
@@ -188,7 +142,7 @@ def scan_datasets() -> list[str]:
             continue
         for d in sorted(mode_dir.iterdir()):
             if d.is_dir() and list(d.glob("*.dat")):
-                results.append(d.relative_to(ROOT).as_posix())
+                results.append(str(d.relative_to(ROOT)))
     return results
 
 
@@ -199,31 +153,27 @@ def scan_datasets_for_mode(mode: str) -> list[str]:
     results = []
     for d in sorted(mode_dir.iterdir()):
         if d.is_dir() and list(d.glob("*.dat")):
-            results.append(d.relative_to(ROOT).as_posix())
+            results.append(str(d.relative_to(ROOT)))
     return results
 
 
 # ── Dataset file listing ─────────────────────────────────────────────────────
 
-
 def list_dataset_files(dataset_rel: str) -> list[tuple[str, str]]:
     """Return list of (display_name, relative_path) for .dat and .json files in a dataset dir."""
     if not dataset_rel:
         return []
-    # Normalize potential Windows-style input to a stable, relative POSIX-ish form.
-    dataset_rel = dataset_rel.replace("\\", "/")
-    dataset_path = ROOT / Path(dataset_rel)
+    dataset_path = ROOT / dataset_rel
     if not dataset_path.is_dir():
         return []
     files = []
     for f in sorted(dataset_path.iterdir()):
         if f.is_file() and f.suffix.lower() in (".dat", ".json"):
-            files.append((f.name, f.relative_to(ROOT).as_posix()))
+            files.append((f.name, str(f.relative_to(ROOT))))
     return files
 
 
 # ── Dataset preview ──────────────────────────────────────────────────────────
-
 
 def load_catalog(dataset_dir: Path) -> dict[int, str]:
     cat_files = list(dataset_dir.glob("*_catalog.json"))
@@ -240,9 +190,8 @@ def load_catalog(dataset_dir: Path) -> dict[int, str]:
     return {int(k): v for k, v in cat.items()}
 
 
-def preview_fim_dataset(
-    dat_path: Path, catalog: dict[int, str], max_rows: int = 50
-) -> pd.DataFrame:
+def preview_fim_dataset(dat_path: Path, catalog: dict[int, str],
+                        max_rows: int = 50) -> pd.DataFrame:
     rows = []
     with open(dat_path) as f:
         for i, line in enumerate(f):
@@ -253,13 +202,11 @@ def preview_fim_dataset(
                 continue
             item_ids = [int(x) for x in line.split()]
             item_names = [catalog.get(x, f"item_{x}") for x in item_ids]
-            rows.append(
-                {
-                    "Tx #": i + 1,
-                    "# Items": len(item_ids),
-                    "Items": ", ".join(item_names),
-                }
-            )
+            rows.append({
+                "Tx #": i + 1,
+                "# Items": len(item_ids),
+                "Items": ", ".join(item_names),
+            })
     return pd.DataFrame(rows)
 
 
@@ -301,12 +248,10 @@ def _parse_huim_transaction(line: str, profits: dict[int, int]) -> dict:
     parts = [part.strip() for part in line.split(":")]
     item_ids = [int(x) for x in parts[0].split()] if parts and parts[0] else []
     total_utility = int(parts[1]) if len(parts) > 1 and parts[1] else 0
-    item_utilities = (
-        [int(x) for x in parts[2].split()] if len(parts) > 2 and parts[2] else []
-    )
+    item_utilities = [int(x) for x in parts[2].split()] if len(parts) > 2 and parts[2] else []
 
     # Limit to length of item_ids to avoid out-of-bounds or mismatches
-    item_utilities = item_utilities[: len(item_ids)]
+    item_utilities = item_utilities[:len(item_ids)]
     known_profits = [profits.get(item_id) for item_id in item_ids]
 
     quantities: list[int | float | None] = []
@@ -328,9 +273,8 @@ def _parse_huim_transaction(line: str, profits: dict[int, int]) -> dict:
     }
 
 
-def preview_huim_dataset(
-    dat_path: Path, catalog: dict[int, str], max_rows: int = 50
-) -> pd.DataFrame:
+def preview_huim_dataset(dat_path: Path, catalog: dict[int, str],
+                         max_rows: int = 50) -> pd.DataFrame:
     profits = load_huim_profits(dat_path.parent)
     rows = []
     with open(dat_path) as f:
@@ -342,25 +286,19 @@ def preview_huim_dataset(
                 continue
             parsed = _parse_huim_transaction(line, profits)
             item_ids = parsed["item_ids"]
-            item_names = [
-                catalog.get(item_id, f"item_{item_id}") for item_id in item_ids
-            ]
+            item_names = [catalog.get(item_id, f"item_{item_id}") for item_id in item_ids]
 
-            rows.append(
-                {
-                    "Tx #": i + 1,
-                    "# Items": len(item_ids),
-                    "Items": ", ".join(item_names),
-                    "Item IDs": ", ".join(str(item_id) for item_id in item_ids),
-                    "Quantities": _format_numeric_sequence(parsed["quantities"]),
-                    "Unit Profits": _format_numeric_sequence(parsed["profits"]),
-                    "Item Utilities": _format_numeric_sequence(
-                        parsed["item_utilities"]
-                    ),
-                    "Total Quantity": parsed["total_quantity"],
-                    "Total Utility": parsed["total_utility"],
-                }
-            )
+            rows.append({
+                "Tx #": i + 1,
+                "# Items": len(item_ids),
+                "Items": ", ".join(item_names),
+                "Item IDs": ", ".join(str(item_id) for item_id in item_ids),
+                "Quantities": _format_numeric_sequence(parsed["quantities"]),
+                "Unit Profits": _format_numeric_sequence(parsed["profits"]),
+                "Item Utilities": _format_numeric_sequence(parsed["item_utilities"]),
+                "Total Quantity": parsed["total_quantity"],
+                "Total Utility": parsed["total_utility"],
+            })
     return pd.DataFrame(rows)
 
 
@@ -383,9 +321,7 @@ def read_file_content(file_rel: str) -> tuple[str, str | None]:
         # Limit preview to first 500 lines
         lines = content.split("\n")
         if len(lines) > 500:
-            content = (
-                "\n".join(lines[:500]) + f"\n\n... ({len(lines) - 500} more lines)"
-            )
+            content = "\n".join(lines[:500]) + f"\n\n... ({len(lines) - 500} more lines)"
         return content, lang
     except Exception as e:
         return f"Error reading file: {e}", None
@@ -393,20 +329,14 @@ def read_file_content(file_rel: str) -> tuple[str, str | None]:
 
 # ── Subprocess streaming ─────────────────────────────────────────────────────
 
-
 def run_streaming(cmd: list[str], cwd: Path, env_extra: dict | None = None):
     """Generator that yields accumulated stdout as it streams."""
     env = os.environ.copy()
     if env_extra:
         env.update(env_extra)
     process = subprocess.Popen(
-        cmd,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        cwd=str(cwd),
-        env=env,
-        bufsize=1,
-        text=True,
+        cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        cwd=str(cwd), env=env, bufsize=1, text=True,
     )
     output = ""
     for line in iter(process.stdout.readline, ""):
@@ -477,7 +407,6 @@ def parse_validation_highlights(text: str) -> tuple[list[tuple[str, str | None]]
 
 # ── Plotly chart builders ─────────────────────────────────────────────────────
 
-
 def make_item_support_plot(dat_path: Path, mode: str) -> go.Figure:
     """Log-log scatter of item support distribution with power-law fit."""
     if mode == "huim":
@@ -503,32 +432,23 @@ def make_item_support_plot(dat_path: Path, mode: str) -> go.Figure:
     ranks = np.arange(1, len(supports) + 1, dtype=float)
 
     from scipy.stats import linregress
-
     slope, intercept, *_ = linregress(np.log10(ranks), np.log10(supports))
     alpha_hat = -slope
     fit = 10 ** (intercept + slope * np.log10(ranks))
 
     fig = go.Figure()
-    fig.add_trace(
-        go.Scattergl(
-            x=ranks,
-            y=supports,
-            mode="markers",
-            marker=dict(size=4, opacity=0.5, color=PLOT_COLORS[0]),
-            name="Empirical",
-            hovertemplate="Rank: %{x}<br>Support: %{y:.4f}<extra></extra>",
-        )
-    )
-    fig.add_trace(
-        go.Scatter(
-            x=ranks,
-            y=fit,
-            mode="lines",
-            line=dict(color=PLOT_COLORS[1], width=2, dash="dash"),
-            name=f"Fit (alpha={alpha_hat:.2f})",
-            hovertemplate="Rank: %{x}<br>Fit: %{y:.4f}<extra></extra>",
-        )
-    )
+    fig.add_trace(go.Scattergl(
+        x=ranks, y=supports, mode="markers",
+        marker=dict(size=4, opacity=0.5, color=PLOT_COLORS[0]),
+        name="Empirical",
+        hovertemplate="Rank: %{x}<br>Support: %{y:.4f}<extra></extra>",
+    ))
+    fig.add_trace(go.Scatter(
+        x=ranks, y=fit, mode="lines",
+        line=dict(color=PLOT_COLORS[1], width=2, dash="dash"),
+        name=f"Fit (alpha={alpha_hat:.2f})",
+        hovertemplate="Rank: %{x}<br>Fit: %{y:.4f}<extra></extra>",
+    ))
     fig.update_xaxes(type="log", title="Rank", gridcolor="#1a2030")
     fig.update_yaxes(type="log", title="Support", gridcolor="#1a2030")
     fig.update_layout(
@@ -556,21 +476,18 @@ def make_length_dist_plot(dat_path: Path, mode: str) -> go.Figure:
                     lengths.append(len(line.split()))
 
     from scipy.stats import skew
-
     sk = float(skew(lengths))
     avg = float(np.mean(lengths))
 
     fig = go.Figure()
-    fig.add_trace(
-        go.Histogram(
-            x=lengths,
-            marker_color=PLOT_COLORS[2],
-            marker_line_color=PLOT_COLORS[0],
-            marker_line_width=1,
-            opacity=0.85,
-            hovertemplate="Length: %{x}<br>Count: %{y}<extra></extra>",
-        )
-    )
+    fig.add_trace(go.Histogram(
+        x=lengths,
+        marker_color=PLOT_COLORS[2],
+        marker_line_color=PLOT_COLORS[0],
+        marker_line_width=1,
+        opacity=0.85,
+        hovertemplate="Length: %{x}<br>Count: %{y}<extra></extra>",
+    ))
     fig.update_layout(
         title=f"Transaction Length Distribution (avg={avg:.1f}, skew={sk:.2f})",
         xaxis_title="Transaction length",
@@ -587,31 +504,22 @@ def make_profit_dist_plot(dataset_dir: Path) -> go.Figure | None:
     profits = load_huim_profits(dataset_dir)
     if not profits:
         return None
-
+    
     vals = sorted(profits.values(), reverse=True)
     total = sum(vals)
     top10_n = max(1, len(vals) // 10)
     top10_pct = sum(vals[:top10_n]) / total if total else 0.0
 
     fig = go.Figure()
-    fig.add_trace(
-        go.Bar(
-            x=list(range(len(vals))),
-            y=vals,
-            marker_color=PLOT_COLORS[0],
-            opacity=0.8,
-            name="Profit p(i)",
-            hovertemplate="Rank: %{x}<br>Profit: %{y}<extra></extra>",
-        )
-    )
-    fig.add_vline(
-        x=top10_n,
-        line_width=2,
-        line_dash="dash",
-        line_color=PLOT_COLORS[2],
-        annotation_text=f"top 10% ({top10_n} items)",
-        annotation_position="top right",
-    )
+    fig.add_trace(go.Bar(
+        x=list(range(len(vals))), y=vals,
+        marker_color=PLOT_COLORS[0],
+        opacity=0.8,
+        name="Profit p(i)",
+        hovertemplate="Rank: %{x}<br>Profit: %{y}<extra></extra>",
+    ))
+    fig.add_vline(x=top10_n, line_width=2, line_dash="dash", line_color=PLOT_COLORS[2],
+                  annotation_text=f"top 10% ({top10_n} items)", annotation_position="top right")
 
     fig.update_layout(
         title=f"External Utility Distribution (top 10% share = {top10_pct:.1%})",
@@ -630,45 +538,31 @@ def make_theta_sweep_plot(dataset_dir: Path) -> go.Figure | None:
     json_path = dataset_dir / "theta_sweep.json"
     if not json_path.exists():
         return None
-
+    
     with open(json_path) as f:
         data = json.load(f)
-
+    
     thetas = data.get("thetas", [])
     recalls = data.get("recalls", [])
     counts = data.get("counts", [])
     planted_supports = data.get("planted_supports", [])
 
     fig = make_subplots(specs=[[{"secondary_y": True}]])
+    
+    fig.add_trace(go.Scatter(
+        x=thetas, y=recalls, mode="lines+markers",
+        name="Recall", line=dict(color=PLOT_COLORS[0], width=2),
+        marker=dict(size=8),
+    ), secondary_y=False)
 
-    fig.add_trace(
-        go.Scatter(
-            x=thetas,
-            y=recalls,
-            mode="lines+markers",
-            name="Recall",
-            line=dict(color=PLOT_COLORS[0], width=2),
-            marker=dict(size=8),
-        ),
-        secondary_y=False,
-    )
-
-    fig.add_trace(
-        go.Scatter(
-            x=thetas,
-            y=counts,
-            mode="lines+markers",
-            name="# mined",
-            line=dict(color=PLOT_COLORS[2], width=2, dash="dash"),
-            marker=dict(symbol="square", size=8),
-        ),
-        secondary_y=True,
-    )
+    fig.add_trace(go.Scatter(
+        x=thetas, y=counts, mode="lines+markers",
+        name="# mined", line=dict(color=PLOT_COLORS[2], width=2, dash="dash"),
+        marker=dict(symbol="square", size=8),
+    ), secondary_y=True)
 
     for p_sup in planted_supports:
-        fig.add_vline(
-            x=p_sup, line_width=1, line_dash="dot", line_color="#71717a", opacity=0.5
-        )
+        fig.add_vline(x=p_sup, line_width=1, line_dash="dot", line_color="#71717a", opacity=0.5)
 
     fig.update_layout(
         title="Recall & #mined vs θ (dotted lines = planted sᵢ)",
@@ -676,17 +570,12 @@ def make_theta_sweep_plot(dataset_dir: Path) -> go.Figure | None:
         height=420,
         **PLOT_LAYOUT,
     )
-    fig.update_yaxes(
-        title_text="Recall", range=[-0.05, 1.05], gridcolor="#1a2030", secondary_y=False
-    )
-    fig.update_yaxes(
-        title_text="# mined itemsets", type="log", showgrid=False, secondary_y=True
-    )
+    fig.update_yaxes(title_text="Recall", range=[-0.05, 1.05], gridcolor="#1a2030", secondary_y=False)
+    fig.update_yaxes(title_text="# mined itemsets", type="log", showgrid=False, secondary_y=True)
     return fig
 
 
 # ── OFAT Results charts ──────────────────────────────────────────────────────
-
 
 def load_metrics_csv(path: Path) -> pd.DataFrame:
     if not path.exists():
@@ -706,7 +595,6 @@ FIM_DIMS = {
 HUIM_DIMS = {
     "delta": ("Delta multiplier", float),
     "decouple_ratio": ("HUI/frequent decoupling ratio", float),
-    "profit_dist": ("Profit distribution", str),
     "qmax": ("Max quantity Qmax", int),
 }
 
@@ -750,29 +638,23 @@ def make_ofat_chart(mode: str, dimension: str, csv_path: Path) -> go.Figure | No
     prefix = dimension + "_"
 
     if mode == "fim":
-        metrics = [
-            ("num_mined", "#Mined itemsets"),
-            ("recall", "Recall@P"),
-            ("runtime_ms", "Runtime (ms)"),
-        ]
+        metrics = [("num_mined", "#Mined itemsets"),
+                   ("recall", "Recall@P"),
+                   ("runtime_ms", "Runtime (ms)")]
     else:
-        metrics = [
-            ("num_mined", "#Mined HUIs"),
-            ("hui_recall", "HUI Recall"),
-            ("runtime_ms", "Runtime (ms)"),
-        ]
+        metrics = [("num_mined", "#Mined HUIs"),
+                   ("hui_recall", "HUI Recall"),
+                   ("runtime_ms", "Runtime (ms)")]
 
     subset = df[df["dataset"].str.startswith(prefix)].copy()
     if subset.empty:
         return None
 
     subset["x_val"] = subset["dataset"].apply(
-        lambda d: _parse_x(d[len(prefix) :], dtype)
-    )
+        lambda d: _parse_x(d[len(prefix):], dtype))
 
     fig = make_subplots(
-        rows=1,
-        cols=len(metrics),
+        rows=1, cols=len(metrics),
         subplot_titles=[m[1] for m in metrics],
         horizontal_spacing=0.08,
     )
@@ -787,40 +669,27 @@ def make_ofat_chart(mode: str, dimension: str, csv_path: Path) -> go.Figure | No
             y_vals = pd.to_numeric(algo_data[col_name], errors="coerce").tolist()
             color = PLOT_COLORS[ai % len(PLOT_COLORS)]
 
-            hover = (
-                f"<b>{algo}</b><br>{xlabel}: %{{x}}<br>{y_label}: %{{y}}<extra></extra>"
-            )
+            hover = f"<b>{algo}</b><br>{xlabel}: %{{x}}<br>{y_label}: %{{y}}<extra></extra>"
 
             if dtype is str:
-                fig.add_trace(
-                    go.Bar(
-                        x=[str(x) for x in x_vals],
-                        y=y_vals,
-                        name=algo if col_idx == 1 else None,
-                        marker_color=color,
-                        showlegend=(col_idx == 1),
-                        legendgroup=algo,
-                        hovertemplate=hover,
-                    ),
-                    row=1,
-                    col=col_idx,
-                )
+                fig.add_trace(go.Bar(
+                    x=[str(x) for x in x_vals], y=y_vals,
+                    name=algo if col_idx == 1 else None,
+                    marker_color=color,
+                    showlegend=(col_idx == 1),
+                    legendgroup=algo,
+                    hovertemplate=hover,
+                ), row=1, col=col_idx)
             else:
-                fig.add_trace(
-                    go.Scatter(
-                        x=x_vals,
-                        y=y_vals,
-                        mode="lines+markers",
-                        name=algo if col_idx == 1 else None,
-                        line=dict(color=color, width=2),
-                        marker=dict(size=6),
-                        showlegend=(col_idx == 1),
-                        legendgroup=algo,
-                        hovertemplate=hover,
-                    ),
-                    row=1,
-                    col=col_idx,
-                )
+                fig.add_trace(go.Scatter(
+                    x=x_vals, y=y_vals, mode="lines+markers",
+                    name=algo if col_idx == 1 else None,
+                    line=dict(color=color, width=2),
+                    marker=dict(size=6),
+                    showlegend=(col_idx == 1),
+                    legendgroup=algo,
+                    hovertemplate=hover,
+                ), row=1, col=col_idx)
 
         fig.update_xaxes(title_text=xlabel, row=1, col=col_idx, gridcolor="#1a2030")
         fig.update_yaxes(title_text=y_label, row=1, col=col_idx, gridcolor="#1a2030")

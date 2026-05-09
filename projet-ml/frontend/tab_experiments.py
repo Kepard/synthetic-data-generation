@@ -33,7 +33,6 @@ FIM_FORMS = [
 HUIM_FORMS = [
     ("delta", "Delta multiplier", "0.8, 1.0, 1.2, 1.5, 2.0", "huim.min_utility_threshold", "mult", True),
     ("decouple_ratio", "Decoupling ratio", "0.1, 0.3, 0.5", "huim.decouple_ratio", "float", False),
-    ("profit_dist", "Profit distribution", "uniform, power_law", "huim.profit_distribution", "str", False),
     ("qmax", "Max quantity Qmax", "2, 5, 10, 20", "huim.quantity_range", "qmax", False),
 ]
 
@@ -143,17 +142,29 @@ def _controls_from_config(dataset_rel: str | None):
     outputs = [gr.Group(visible=mode == "fim"), gr.Group(visible=mode == "huim")]
     outputs.append(cfg.get("spmf_max_output_mb", 50))
 
-    for dim, _label, fallback, _param, _density in FIM_FORMS:
+    # OFAT: only one factor may be enabled at a time — pick the first enabled one.
+    fim_picked = False
+    for i, (dim, _label, fallback, _param, _density) in enumerate(FIM_FORMS):
         item = _dimension(cfg, dim)
+        raw = bool(item.get("enabled", i == 0))
+        enabled = raw and not fim_picked
+        if enabled:
+            fim_picked = True
         outputs.extend([
-            bool(item.get("enabled", True)),
+            enabled,
             _fmt_values(item.get("values")) or fallback,
             item.get("algorithms", FIM_ALGOS),
         ])
-    for dim, _label, fallback, _param, _kind, _share in HUIM_FORMS:
+
+    huim_picked = False
+    for i, (dim, _label, fallback, _param, _kind, _share) in enumerate(HUIM_FORMS):
         item = _dimension(cfg, dim)
+        raw = bool(item.get("enabled", i == 0))
+        enabled = raw and not huim_picked
+        if enabled:
+            huim_picked = True
         outputs.extend([
-            bool(item.get("enabled", True)),
+            enabled,
             _fmt_values(item.get("values")) or fallback,
             item.get("algorithms", HUIM_ALGOS),
         ])
@@ -186,7 +197,7 @@ def _build_config(max_mb, *values):
         }
         if share:
             item["share_dataset"] = True
-        if dim in {"decouple_ratio", "profit_dist"}:
+        if dim == "decouple_ratio":
             item["base_patches"] = {"huim.min_utility_threshold": 0}
             item["delta_multiplier"] = 2.0
         if dim == "qmax":
@@ -206,21 +217,26 @@ def create_experiments_tab():
 
     fim_components = []
     huim_components = []
+    fim_enabled_checks = []
+    huim_enabled_checks = []
+
     with gr.Group(visible=True) as fim_group:
-        for dim, label, fallback, _param, _density in FIM_FORMS:
+        for i, (dim, label, fallback, _param, _density) in enumerate(FIM_FORMS):
             with gr.Accordion(label, open=False):
-                enabled = gr.Checkbox(value=True, label="Enabled")
+                enabled = gr.Checkbox(value=(i == 0), label="Enabled")
                 values = gr.Textbox(value=fallback, label="Values")
                 algos = gr.CheckboxGroup(FIM_ALGOS, value=FIM_ALGOS, label="SPMF algorithms")
                 fim_components.extend([enabled, values, algos])
+                fim_enabled_checks.append(enabled)
 
     with gr.Group(visible=False) as huim_group:
-        for dim, label, fallback, _param, _kind, _share in HUIM_FORMS:
+        for i, (dim, label, fallback, _param, _kind, _share) in enumerate(HUIM_FORMS):
             with gr.Accordion(label, open=False):
-                enabled = gr.Checkbox(value=True, label="Enabled")
+                enabled = gr.Checkbox(value=(i == 0), label="Enabled")
                 values = gr.Textbox(value=fallback, label="Values")
                 algos = gr.CheckboxGroup(HUIM_ALGOS, value=HUIM_ALGOS, label="SPMF algorithms")
                 huim_components.extend([enabled, values, algos])
+                huim_enabled_checks.append(enabled)
 
     with gr.Row():
         run_btn = gr.Button("Run Experiments", variant="primary")
@@ -288,6 +304,22 @@ def create_experiments_tab():
         df = load_metrics_csv(_csv_path(dataset_rel))
         yield output, _refresh_dims(dataset_rel), _metrics_table_update(df), None
         gr.Info(f"OFAT complete: {dataset_rel}/ofat")
+
+    # OFAT enforcement: when a factor is enabled, disable all others in the same group.
+    def _make_exclusive_handler(n_others):
+        def handler(val):
+            if val:
+                return [False] * n_others
+            return [gr.update()] * n_others
+        return handler
+
+    for i, chk in enumerate(fim_enabled_checks):
+        others = [c for j, c in enumerate(fim_enabled_checks) if j != i]
+        chk.change(fn=_make_exclusive_handler(len(others)), inputs=[chk], outputs=others)
+
+    for i, chk in enumerate(huim_enabled_checks):
+        others = [c for j, c in enumerate(huim_enabled_checks) if j != i]
+        chk.change(fn=_make_exclusive_handler(len(others)), inputs=[chk], outputs=others)
 
     refresh.click(fn=refresh_datasets, outputs=[dataset, *config_outputs])
     dataset.change(
