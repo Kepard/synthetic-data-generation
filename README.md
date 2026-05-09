@@ -80,7 +80,7 @@ This creates a Pareto-skewed distribution where the top 10 % of items hold
 ## Installation
 
 ```bash
-git clone <repo-url>
+git clone https://github.com/ISD-ML-project/isd2526-lunatics
 cd isd2526-lunatics/projet-ml
 uv sync          # creates .venv and installs all dependencies
 ```
