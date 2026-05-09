@@ -44,9 +44,9 @@ from llm_catalog import DEFAULT_LLM_BASE_URL, generate_catalog
 from statistical_engine import FIMGenerator, HUIMGenerator
 
 
-# ─────────────────────────────────────────────────────────────────────────────
+# -------------------------------------------------------------------------------
 # Helpers
-# ─────────────────────────────────────────────────────────────────────────────
+# -------------------------------------------------------------------------------
 
 def _load_config(path: str) -> dict:
     with open(path) as f:
@@ -61,7 +61,7 @@ def _print_summary(dat_path: Path, ground_truth: dict) -> None:
     patterns = ground_truth["planted_patterns"]
 
     print()
-    print("━" * 62)
+    print("=" * 62)
     print(f"  Dataset  : {dat_path}")
     print(f"  n        : {stats['num_transactions']}")
     print(f"  |I|      : {stats['num_items']}")
@@ -71,7 +71,7 @@ def _print_summary(dat_path: Path, ground_truth: dict) -> None:
     if patterns:
         print("  Planted patterns:")
         for p in patterns:
-            flag = "✓" if p["within_tolerance"] else "✗"
+            flag = "OK" if p["within_tolerance"] else "FAIL"
             print(
                 f"    {flag} {str(p['itemset']):<30s}  "
                 f"target={p['target_support']:.3f}  "
@@ -80,7 +80,7 @@ def _print_summary(dat_path: Path, ground_truth: dict) -> None:
             )
     else:
         print("  No ground-truth patterns configured.")
-    print("━" * 62)
+    print("=" * 62)
     print()
 
 
@@ -90,7 +90,7 @@ def _print_summary_huim(dat_path: Path, ground_truth: dict) -> None:
     dt = ground_truth.get("decoupling_table", {})
 
     print()
-    print("━" * 62)
+    print("=" * 62)
     print(f"  Dataset  : {dat_path}")
     print(f"  n        : {stats['num_transactions']}")
     print(f"  |I|      : {stats['num_items']}")
@@ -102,14 +102,14 @@ def _print_summary_huim(dat_path: Path, ground_truth: dict) -> None:
     delta_used = dt.get("delta_used", "?")
     delta_cfg  = dt.get("delta_configured", delta_used)
     delta_str  = f"{delta_used}" if delta_used == delta_cfg else f"{delta_used}  (configured: {delta_cfg}, auto-calibrated)"
-    print(f"  δ (min utility threshold) : {delta_str}")
-    print(f"  θ (support threshold)     : {dt.get('theta_used', '?')}")
+    print(f"  d (min utility threshold) : {delta_str}")
+    print(f"  t (support threshold)     : {dt.get('theta_used', '?')}")
     print()
     if patterns:
         print("  Planted patterns:")
         for p in patterns:
-            sflag = "✓" if p["within_tolerance"] else "✗"
-            uflag = "✓" if p.get("is_hui") else "✗"
+            sflag = "OK" if p["within_tolerance"] else "FAIL"
+            uflag = "OK" if p.get("is_hui") else "FAIL"
             ptype = p.get("pattern_type", "?")
             print(
                 f"    s{sflag}u{uflag} {str(p['itemset']):<26s}  "
@@ -120,16 +120,16 @@ def _print_summary_huim(dat_path: Path, ground_truth: dict) -> None:
     print()
     if dt:
         print("  Decoupling table (support vs utility):")
-        print(f"               | Frequent (≥θ) | Rare (<θ)")
-        print(f"    HUI (≥δ)   | A={dt['cell_A_count']:<6}        | B={dt['cell_B_count']}")
+        print(f"               | Frequent (>=t) | Rare (<t)")
+        print(f"    HUI (>=d)   | A={dt['cell_A_count']:<6}        | B={dt['cell_B_count']}")
         print(f"    Not HUI    | C={dt['cell_C_count']:<6}        | D={dt['cell_D_count']}")
         if dt["cell_B_count"] == 0:
-            print("  ✗ WARNING: cell_B is empty — decoupling test FAILED!")
+            print("  FAIL WARNING: cell_B is empty - decoupling test FAILED!")
         else:
             print(
-                f"  ✓ Decoupling OK  (cell_B={dt['cell_B_count']}, cell_C={dt['cell_C_count']})"
+                f"  OK Decoupling OK  (cell_B={dt['cell_B_count']}, cell_C={dt['cell_C_count']})"
             )
-    print("━" * 62)
+    print("=" * 62)
     print()
 
 
@@ -177,9 +177,9 @@ def main() -> None:
     gt_path  = output_dir / f"{dataset_name}_groundtruth.json"
     cat_path = output_dir / f"{dataset_name}_catalog.json"
 
-    logger.info("Output → %s", output_dir)
+    logger.info("Output -> %s", output_dir)
 
-    # ── Step 1: Item catalog (LLM) ────────────────────────────────────────────
+    # -- Step 1: Item catalog (LLM) --────────
     context = config.get(
         "context",
         "A generic transactional dataset for pattern mining research.",
@@ -192,7 +192,7 @@ def main() -> None:
     base_url = config.get("llm_base_url") or DEFAULT_LLM_BASE_URL
 
     logger.info(
-        "Requesting item catalog from LLM (model=%s, base_url=%s) …",
+        "Requesting item catalog from LLM (model=%s, base_url=%s) ...",
         model_name,
         base_url,
     )
@@ -204,7 +204,7 @@ def main() -> None:
         model_name=model_name,
     )
 
-    # ── Step 2-3: generate, save, summarize (mode-dispatched) ────────────────
+    # -- Step 2-3: generate, save, summarize (mode-dispatched) --────
     if args.mode == "fim":
         gen_cls, save_fn, summary_fn = FIMGenerator, FIMGenerator.save_spmf, _print_summary
     else:

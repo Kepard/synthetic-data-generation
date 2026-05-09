@@ -18,8 +18,8 @@
   ],
   "overlap": 0.2,
   "noise_ratio": 0.3,
-  "seed": 42,
-  "output_dir": "datasets/huim/huim_test",
+  "seed": 50,
+  "output_dir": "datasets/huim/huim_20260509_1506",
   "huim": {
     "profit_distribution": "power_law",
     "profit_power_law_exponent": 1.5,

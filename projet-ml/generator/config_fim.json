@@ -19,7 +19,7 @@
   "overlap": 0.1,
   "noise_ratio": 0.25,
   "seed": 50,
-  "output_dir": "datasets/fim/fim_test1",
+  "output_dir": "datasets/fim/fim_20260509_1459",
   "fim_theta": 0.1,
   "output_format": "spmf"
 }
